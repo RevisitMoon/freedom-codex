@@ -1,83 +1,79 @@
-# freedom-codex
+# Freedom Codex
 
-给 Codex 桌面版发布按构建适配的补丁。当前修复自定义 API 供应商下缺失的原生 Fast 档位，适用于 Apple Silicon macOS 上的两个 ChatGPT App 构建。
+Freedom Codex 是一个为 Codex 桌面版生成本地补丁的命令行工具。它让使用自定义 API 供应商的用户通过原生界面选择速度档位，继续使用 Codex 自带的配置和请求流程。工具从本机官方安装生成补丁。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
-| 版本 | 构建号 | 资源布局 |
-| --- | --- | --- |
-| `26.1123.101703` | `33106` | 主进程在 `app.asar`，渲染器在 `webview.asar` |
-| `26.1120.50957` | `30866` | 主进程和渲染器均在 `app.asar` |
+## 支持的版本
 
-## 使用方法
+| 平台 | 「关于」页版本 | 官方构建 | 支持的操作 |
+| --- | --- | --- | --- |
+| macOS（Apple Silicon） | `26.1123.101703` | `33106` | 检查、生成副本、安装、回退 |
+| macOS（Apple Silicon） | `26.1120.50957` | `30866` | 检查、生成副本、安装、回退 |
+| Windows x64 | `26.1123.101703` | MSIX `26.1123.13983.0` | 检查、生成独立副本 |
 
-下载适用于 Apple Silicon macOS 的预构建工具与校验文件。运行工具需要本机的官方原版 App 和 macOS 系统工具。
+补丁按版本和官方文件指纹匹配。Codex 更新后，先运行 `status` 检查是否支持当前构建。
 
-- [freedom-codex v0.2.0 下载](dist/freedom-codex-v0.2.0-macos-arm64.tar.gz)
-- [SHA-256 校验文件](dist/freedom-codex-v0.2.0-macos-arm64.tar.gz.sha256)
+## macOS
 
-在下载目录校验并解包。
-
-```bash
-shasum -a 256 -c freedom-codex-v0.2.0-macos-arm64.tar.gz.sha256
-tar -xzf freedom-codex-v0.2.0-macos-arm64.tar.gz
-```
-
-也可以在仓库目录用 Rust 1.89 或更新版本执行 `cargo build --release --locked`。源码构建方式的可执行文件在 `./target/release/freedom-codex`。
-
-下面命令从解包目录执行。默认 App 路径为 `/Applications/ChatGPT.app`。
+下载 `freedom-codex-v0.3.0-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
+shasum -a 256 -c freedom-codex-v0.3.0-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.3.0-macos-arm64.tar.gz
 ./freedom-codex status
-```
-
-可以从原版先生成一个单独的补丁副本。输出目录需已存在，目标 App 名称需尚未被占用。
-
-```bash
 ./freedom-codex prepare --output /tmp/ChatGPT-Freedom.app
+open /tmp/ChatGPT-Freedom.app
 ```
 
-安装到原路径前退出所选 App。
+默认读取 `/Applications/ChatGPT.app`。可在子命令前加 `--app "/其他路径/ChatGPT.app"` 指定官方原版。`prepare` 的输出目标必须尚不存在，父目录必须已存在。
 
-```bash
-./freedom-codex install
+如需安装到原路径，先退出 Codex，再运行 `./freedom-codex install`。工具会在同一卷保留官方原版并打印备份路径。回退时先退出 Codex，再运行 `./freedom-codex restore`。若 `status` 显示已安装过其他补丁，请先恢复官方原版，或用备份作为 `prepare` 的输入。
+
+## Windows
+
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.3.0-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+
+```powershell
+$archive = 'freedom-codex-v0.3.0-windows-x64.zip'
+$expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
+if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+    throw 'SHA-256 校验失败'
+}
+Expand-Archive -LiteralPath $archive -DestinationPath '.\freedom-codex'
+
+$package = Get-AppxPackage -Name OpenAI.Codex
+$source = Join-Path $package.InstallLocation 'app'
+$patcher = '.\freedom-codex\freedom-codex.exe'
+
+& $patcher --app $source status
+& $patcher --app $source prepare --output "$PWD\Codex-Freedom"
 ```
 
-恢复时同样先退出 App。
+退出正在运行的 Codex，再启动 `Codex-Freedom\ChatGPT.exe`。独立副本在 MSIX 包外运行，修改后的主程序不再通过原有的 Authenticode 签名验证。要回到官方版，退出副本，从开始菜单打开 ChatGPT。
 
-```bash
-./freedom-codex restore
+## 速度档位
+
+在 Codex 的 **设置 → 常规 → 速度** 中选择档位。菜单依据当前模型目录及其支持的档位生成。
+
+- **Fast** 对应请求中的 `service_tier: "priority"`。上述发行版的内置目录给 GPT‑6.2 Sol 和 Astra 都声明了 Fast。
+- **Ultrafast** 对应 `service_tier: "ultrafast"`。若供应商的在线模型目录为当前模型声明了该档位，可在对应供应商配置下使用 `model_catalog_url`。上表构建的内置目录只有 Fast，实际加速由供应商和上游账号决定。
+
+## 实现与验证
+
+工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
+
+- macOS 构建 `33106` 和 Windows x64 在隔离配置下通过原生 Fast 菜单和档位保存验证。Sol 和 Astra 均向本地模拟 Responses 接口发送了 `priority`，桌面正常显示回复。
+- macOS 构建 `33106` 验证了安装和回退，恢复后的官方签名及 ASAR 指纹通过校验。构建 `30866` 生成的补丁 ASAR 与 v0.1.0 的产物指纹一致。
+- Windows 的隔离测试在模型目录声明 Ultrafast 后，捕获到客户端发送 `ultrafast`。该测试的上游是本地模拟接口。
+
+## 开发
+
+在仓库目录使用 Rust 1.89 或更新版本构建并运行测试。Windows 还需要 MSVC 构建工具。
+
+```sh
+cargo test --locked
+cargo build --release --locked
 ```
 
-可以在子命令前加 `--app "/其他路径/ChatGPT.app"` 指定原版。安装会将官方原版保存在同卷的隐藏目录中，路径由命令输出。若 `status` 识别出此前的速度补丁，需用当时保留的官方原版生成副本，或先恢复官方原版再执行安装。
+可执行文件位于 `target/release`。[发布工作流](.github/workflows/release.yml) 在两种平台上测试并打包同一版本。
 
-## 原因
-
-这两个构建的内置模型目录已经为 `gpt-6.2-astra` 和 `gpt-6.2-sol` 提供 `priority`。桌面端的速度菜单和保存档位的读取流程按登录方式筛选，导致部分自定义 API 配置走不到现有 Fast 逻辑。
-
-`33106` 扩展了打包结构。渲染器资源重新编号并迁到单独的 `webview.asar`，Framework 的 ASAR 校验同时纳入两个归档。更新后的官方 App 使用全新的资源包，需要针对这份原版重新生成补丁。
-
-## 修改位置
-
-| 源码 | 在本机重写的内容 |
-| --- | --- |
-| [fast_patch.rs](src/fast_patch.rs) | 更新 ASAR 的 `webview/assets/async/` 与 `.vite/build/app-server-host.js`，让 API 供应商也能进入原生速度菜单、档位读取和请求路径。继续使用 App 的模型目录与配置限制。 |
-| [asar.rs](src/asar.rs) | 写入修改后的 JavaScript 资源及其完整性记录，保留原有归档数据。 |
-| [macos.rs](src/macos.rs) | 同步 `Info.plist` 中各个 ASAR 的头摘要，以及 `Codex Framework.framework` 的联合摘要，为修改后的外层 App 和受影响组件生成 ad-hoc 本地签名。保留内置 Codex CLI、Codex Service 和 Computer Use 的官方签名。 |
-| [app.rs](src/app.rs) | 校验原版构建、官方签名和 ASAR 指纹，生成补丁副本。 |
-| [installer.rs](src/installer.rs) | 管理备份和安装收据，原子交换 App 与备份。 |
-
-仓库发布补丁程序源码和构建产物。补丁程序在本机从官方原版生成 App，运行补丁后的 App 无需常驻进程。补丁处理 App 包，项目、会话和供应商设置继续由 App 原样使用。
-
-此前本机使用的修复参考了 [L1ulee/codex-speed-patch v0.1.8](https://github.com/L1ulee/codex-speed-patch/releases/tag/v0.1.8)。本仓库自行编写规则、归档重写、签名与安装代码，参考了前次修复的现象和 ASAR 完整性处理方式。
-
-## 验证结果
-
-- `33106` 原版的 Astra 菜单在自定义供应商下没有 Fast，请求也未携带速度档位。补丁副本在无 ChatGPT 登录的隔离配置中通过了 Astra 和 Sol 的原生菜单、档位保存、`service_tier: "priority"` 请求与回复检查。
-- `33106` 在另一份副本完成安装和回退，恢复后的原版签名与双归档指纹均通过校验。
-- `30866` 重新生成的补丁 ASAR 保持与 `v0.1.0` 相同的 SHA-256。
-- 在 Apple Silicon macOS 26.2 上，用 Rust 生成的副本和本机模拟 Responses 接口复测。无需登录 ChatGPT，即可从原生菜单开启 Fast，Astra 请求携带 `service_tier: "priority"`，回复完整显示在桌面会话里。相同补丁逻辑在 `v0.1.0` 也验证了 Sol。
-- 在另一份 App 副本上完成安装、状态检查和回退，恢复后的签名与 ASAR 指纹均通过原版校验。交换后验签期间发送 Ctrl-C，程序也能恢复原来的 App。
-- 模拟接口验证了桌面端的请求和回复链路。实际加速由所用供应商支持情况决定。
-
-## 桌面版更新后
-
-每版补丁绑定已验证的构建和官方 ASAR 指纹。桌面版更新后，重新核对原生 Fast 判断、归档完整性和签名路径。用官方原版副本验证补丁、安装和回退后，将原因、解决方案、源码、Apple Silicon 构建产物及 SHA-256 校验文件一起提交到发布仓库，再打版本标签。
+公共补丁规则和归档处理见 [fast_patch.rs](src/fast_patch.rs) 与 [asar.rs](src/asar.rs)。平台适配分别位于 [macos.rs](src/macos.rs)、[installer.rs](src/installer.rs) 和 [windows.rs](src/windows.rs)。反馈兼容性问题时，请附上系统、应用版本和 `status` 输出。

@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            platform: macos-arm64
+            target: aarch64-apple-darwin
+            binary: freedom-codex
+          - runner: windows-2022
+            platform: windows-x64
+            target: x86_64-pc-windows-msvc
+            binary: freedom-codex.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.89.0 --profile minimal --target ${{ matrix.target }}
+      - name: Test
+        run: cargo +1.89.0 test --locked --target ${{ matrix.target }}
+      - name: Build
+        run: cargo +1.89.0 build --release --locked --target ${{ matrix.target }}
+      - name: Package and verify
+        shell: python
+        env:
+          PLATFORM_NAME: ${{ matrix.platform }}
+          RUST_TARGET: ${{ matrix.target }}
+          BINARY_NAME: ${{ matrix.binary }}
+        run: |
+          import hashlib
+          import os
+          import subprocess
+          import tarfile
+          import tomllib
+          import zipfile
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+          if tag != f"v{version}":
+              raise SystemExit(f"Tag {tag} does not match Cargo version {version}")
+
+          platform = os.environ["PLATFORM_NAME"]
+          binary = Path("target", os.environ["RUST_TARGET"], "release", os.environ["BINARY_NAME"])
+          if subprocess.check_output([str(binary), "--version"], text=True).strip() != f"freedom-codex {version}":
+              raise SystemExit("Unexpected CLI version")
+
+          output = Path("release-assets")
+          output.mkdir()
+          stem = f"freedom-codex-{tag}-{platform}"
+          if platform == "macos-arm64":
+              archive = output / f"{stem}.tar.gz"
+              with tarfile.open(archive, "w:gz") as package:
+                  package.add(binary, arcname=binary.name)
+          else:
+              archive = output / f"{stem}.zip"
+              with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:
+                  package.write(binary, arcname=binary.name)
+
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          archive.with_name(archive.name + ".sha256").write_text(
+              f"{digest}  {archive.name}\n", encoding="ascii", newline="\n"
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish both platforms
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mac="freedom-codex-${GITHUB_REF_NAME}-macos-arm64.tar.gz"
+          win="freedom-codex-${GITHUB_REF_NAME}-windows-x64.zip"
+          sha256sum --check "$mac.sha256" "$win.sha256"
+          gh release create "$GITHUB_REF_NAME" "$mac" "$mac.sha256" "$win" "$win.sha256" \
+            --verify-tag --title "Freedom Codex $GITHUB_REF_NAME" --generate-notes

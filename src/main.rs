@@ -7,19 +7,24 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 
+#[cfg(unix)]
 mod app;
 mod asar;
 mod fast_patch;
+#[cfg(unix)]
 mod installer;
+#[cfg(unix)]
 mod macos;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod windows;
 
 /// 安装目标与补丁操作。
 #[derive(Parser)]
 #[command(version, about = "Build and install the Codex desktop Fast patch")]
 struct Cli {
-    /// App bundle to inspect or patch.
-    #[arg(long, default_value = "/Applications/ChatGPT.app")]
-    app: PathBuf,
+    /// App directory to inspect or patch (required on Windows).
+    #[arg(long)]
+    app: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -50,33 +55,55 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<()> {
     ensure!(
-        cfg!(all(target_os = "macos", target_arch = "aarch64")),
-        "This patch supports Apple Silicon macOS only."
+        cfg!(any(
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(windows, target_arch = "x86_64")
+        )),
+        "This patch supports Apple Silicon macOS and Windows x64."
     );
-    let input = expand_home(&cli.app)?;
+    let default = Path::new("/Applications/ChatGPT.app");
+    let selected = match cli.app.as_deref() {
+        Some(path) => path,
+        None if cfg!(target_os = "macos") => default,
+        None => anyhow::bail!("Use --app to select the installed Windows app directory."),
+    };
+    let input = expand_home(selected)?;
     let metadata = input
         .symlink_metadata()
         .with_context(|| format!("Open {}", input.display()))?;
     ensure!(
         metadata.is_dir(),
-        "Expected a real .app directory at {}",
+        "Expected a real app directory at {}",
         input.display()
     );
     let app = input
         .canonicalize()
         .with_context(|| format!("Open {}", input.display()))?;
-    match cli.command {
+    #[cfg(unix)]
+    return match cli.command {
         Command::Status => installer::status(&app),
         Command::Prepare { output } => installer::prepare(&app, &expand_home(&output)?),
         Command::Install => installer::install(&app),
         Command::Restore => installer::restore(&app),
-    }
+    };
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    return match cli.command {
+        Command::Status => windows::status(&app),
+        Command::Prepare { output } => windows::prepare(&app, &expand_home(&output)?),
+        Command::Install | Command::Restore => {
+            anyhow::bail!("On Windows, use prepare to create a standalone copy.")
+        }
+    };
+    #[cfg(not(any(unix, all(windows, target_arch = "x86_64"))))]
+    anyhow::bail!("Unsupported platform")
 }
 
 fn expand_home(path: &Path) -> Result<PathBuf> {
     let Ok(relative) = path.strip_prefix("~") else {
         return Ok(path.to_path_buf());
     };
-    let home = env::var_os("HOME").context("HOME is required to expand ~")?;
+    let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let home =
+        env::var_os(variable).with_context(|| format!("{variable} is required to expand ~"))?;
     Ok(PathBuf::from(home).join(relative))
 }

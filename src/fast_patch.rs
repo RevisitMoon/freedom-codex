@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, ensure};
 use regex::bytes::{Captures, Regex, RegexBuilder};
 
-use crate::{app::SupportedBuild, asar::Archive};
+use crate::asar::Archive;
 
 const LEGACY_ACCESS_CHUNKS: [u32; 12] = [
     25051, 29761, 209295, 209592, 268134, 274339, 510437, 563265, 634554, 662827, 887074, 904989,
@@ -109,9 +109,9 @@ impl FastRule {
 /// 根据实际构建找到 Fast 菜单、请求校验与档位读取的渲染器资源。
 pub(crate) fn renderer_replacements(
     archive: &Archive,
-    build: SupportedBuild,
+    split_webview: bool,
 ) -> Result<Vec<(String, Vec<u8>)>> {
-    let (access, requests, host): (&[u32], &[u32], u32) = if build.split_webview() {
+    let (access, requests, host): (&[u32], &[u32], u32) = if split_webview {
         (
             &SPLIT_ACCESS_CHUNKS,
             &SPLIT_REQUEST_CHUNKS,

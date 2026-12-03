@@ -171,7 +171,8 @@ impl PreparedPatch {
             .split_webview()
             .then(|| Archive::open(&contents.join(WEBVIEW_ARCHIVE)))
             .transpose()?;
-        let renderer_edits = renderer_replacements(webview.as_ref().unwrap_or(&main), build)?;
+        let renderer_edits =
+            renderer_replacements(webview.as_ref().unwrap_or(&main), build.split_webview())?;
         let mut main_edits = vec![host_replacement(&main)?];
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);

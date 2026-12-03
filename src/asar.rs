@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs::{File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
+#[cfg(windows)]
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -30,23 +33,49 @@ struct PackedEntry {
 /// 文件身份，用于拒绝打开索引后被更改的源归档。
 #[derive(PartialEq, Eq)]
 struct FileIdentity {
+    #[cfg(unix)]
     device: u64,
+    #[cfg(unix)]
     inode: u64,
     size: u64,
+    #[cfg(unix)]
     modified_at: (i64, i64),
+    #[cfg(unix)]
     changed_at: (i64, i64),
+    #[cfg(windows)]
+    created_at: u64,
+    #[cfg(windows)]
+    modified_at: u64,
 }
 
 impl From<Metadata> for FileIdentity {
     fn from(metadata: Metadata) -> Self {
         Self {
+            #[cfg(unix)]
             device: metadata.dev(),
+            #[cfg(unix)]
             inode: metadata.ino(),
             size: metadata.len(),
+            #[cfg(unix)]
             modified_at: (metadata.mtime(), metadata.mtime_nsec()),
+            #[cfg(unix)]
             changed_at: (metadata.ctime(), metadata.ctime_nsec()),
+            #[cfg(windows)]
+            created_at: metadata.creation_time(),
+            #[cfg(windows)]
+            modified_at: metadata.last_write_time(),
         }
     }
+}
+
+fn open_archive_file(path: &Path) -> io::Result<File> {
+    #[cfg(windows)]
+    {
+        // FILE_SHARE_READ allows the running app to read stock files and excludes writers.
+        File::options().read(true).share_mode(1).open(path)
+    }
+    #[cfg(not(windows))]
+    File::open(path)
 }
 
 /// 一个已校验索引和源文件身份的 ASAR 归档。
@@ -63,7 +92,8 @@ pub(crate) struct Archive {
 impl Archive {
     /// 读取并校验 Pickle 文件头、JSON 索引和所有打包资源的偏移。
     pub(crate) fn open(path: &Path) -> Result<Self> {
-        let mut source = File::open(path).with_context(|| format!("Read {}", path.display()))?;
+        let mut source =
+            open_archive_file(path).with_context(|| format!("Read {}", path.display()))?;
         let metadata = source.metadata()?;
         ensure!(
             metadata.is_file() && metadata.len() <= MAX_SAFE_OFFSET,
@@ -241,7 +271,7 @@ impl Archive {
     }
 
     fn open_source(&self) -> Result<File> {
-        let source = File::open(&self.source_path)
+        let source = open_archive_file(&self.source_path)
             .with_context(|| format!("Read {}", self.source_path.display()))?;
         self.verify_source(&source)?;
         Ok(source)
@@ -585,16 +615,24 @@ mod tests {
     }
 
     #[test]
-    fn rejects_output_symlink_and_changed_source() -> Result<()> {
+    fn rejects_existing_output_and_changed_source() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let source = directory.path().join("input.asar");
         let output = directory.path().join("output.asar");
-        let missing = directory.path().join("not-created");
-        std::os::unix::fs::symlink(&missing, &output)?;
+        #[cfg(unix)]
+        {
+            let missing = directory.path().join("not-created");
+            std::os::unix::fs::symlink(missing, &output)?;
+        }
+        #[cfg(windows)]
+        std::fs::write(&output, b"existing output")?;
         write_fixture(&source, &fixture_header(&sha256(b"ab")), b"abcde")?;
         let archive = Archive::open(&source)?;
         assert!(archive.rewrite(&output, &[]).is_err());
-        assert!(!missing.exists());
+        #[cfg(unix)]
+        assert!(!directory.path().join("not-created").exists());
+        #[cfg(windows)]
+        assert_eq!(std::fs::read(&output)?, b"existing output");
         File::options().append(true).open(source)?.write_all(b"x")?;
         assert!(archive.read("x/a.js").is_err());
         Ok(())
