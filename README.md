@@ -1,5 +1,7 @@
 # Freedom Codex
 
+简体中文 · [English](README.en.md)
+
 Freedom Codex 是一个为 Codex 桌面版生成本地补丁的命令行工具。它让使用自定义 API 供应商的用户通过原生界面选择速度档位，继续使用 Codex 自带的配置和请求流程。工具从本机官方安装生成补丁。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
 ## 支持的版本
@@ -77,3 +79,7 @@ cargo build --release --locked
 可执行文件位于 `target/release`。[发布工作流](.github/workflows/release.yml) 在两种平台上测试并打包同一版本。
 
 公共补丁规则和归档处理见 [fast_patch.rs](src/fast_patch.rs) 与 [asar.rs](src/asar.rs)。平台适配分别位于 [macos.rs](src/macos.rs)、[installer.rs](src/installer.rs) 和 [windows.rs](src/windows.rs)。反馈兼容性问题时，请附上系统、应用版本和 `status` 输出。
+
+## 许可证
+
+Freedom Codex 的源码和补丁工具采用 [MIT 许可证](LICENSE)。官方 Codex 应用及其组件适用各自的许可条款。
