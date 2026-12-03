@@ -5,13 +5,20 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, ensure};
 use regex::bytes::{Captures, Regex, RegexBuilder};
 
-use crate::asar::Archive;
+use crate::{app::SupportedBuild, asar::Archive};
 
-const ACCESS_CHUNKS: [u32; 12] = [
+const LEGACY_ACCESS_CHUNKS: [u32; 12] = [
     25051, 29761, 209295, 209592, 268134, 274339, 510437, 563265, 634554, 662827, 887074, 904989,
 ];
-const REQUEST_CHUNKS: [u32; 7] = [36446, 204276, 208595, 306174, 325898, 731023, 837808];
-const HOST_CHUNK: u32 = 49792;
+const LEGACY_REQUEST_CHUNKS: [u32; 7] = [36446, 204276, 208595, 306174, 325898, 731023, 837808];
+const LEGACY_HOST_CHUNK: u32 = 49792;
+const SPLIT_ACCESS_CHUNKS: [u32; 9] = [
+    15417, 29761, 79584, 286750, 309286, 378472, 590930, 641634, 719845,
+];
+const SPLIT_REQUEST_CHUNKS: [u32; 10] = [
+    49304, 216971, 306174, 337991, 493950, 707353, 713880, 844882, 896565, 922429,
+];
+const SPLIT_HOST_CHUNK: u32 = 400187;
 const MAIN_HOST: &str = ".vite/build/app-server-host.js";
 
 /// 按桌面端读取 Fast 档位的入口选择对应的替换规则。
@@ -99,10 +106,26 @@ impl FastRule {
     }
 }
 
-/// 按原生界面入口、请求校验、已保存档位的顺序返回改写后的 ASAR 条目。
-pub(crate) fn speed_replacements(archive: &Archive) -> Result<Vec<(String, Vec<u8>)>> {
+/// 根据实际构建找到 Fast 菜单、请求校验与档位读取的渲染器资源。
+pub(crate) fn renderer_replacements(
+    archive: &Archive,
+    build: SupportedBuild,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let (access, requests, host): (&[u32], &[u32], u32) = if build.split_webview() {
+        (
+            &SPLIT_ACCESS_CHUNKS,
+            &SPLIT_REQUEST_CHUNKS,
+            SPLIT_HOST_CHUNK,
+        )
+    } else {
+        (
+            &LEGACY_ACCESS_CHUNKS,
+            &LEGACY_REQUEST_CHUNKS,
+            LEGACY_HOST_CHUNK,
+        )
+    };
     let chunk_path = regex::Regex::new(r"\Awebview/assets/async/([0-9]+)\.[0-9a-f]+\.js\z")?;
-    let expected = ACCESS_CHUNKS.len() + REQUEST_CHUNKS.len() + 1;
+    let expected = access.len() + requests.len() + 1;
     let mut bundled = HashMap::with_capacity(expected);
     for path in archive.paths() {
         let Some(captures) = chunk_path.captures(path) else {
@@ -111,8 +134,7 @@ pub(crate) fn speed_replacements(archive: &Archive) -> Result<Vec<(String, Vec<u
         let Ok(chunk) = captures[1].parse::<u32>() else {
             continue;
         };
-        if ACCESS_CHUNKS.contains(&chunk) || REQUEST_CHUNKS.contains(&chunk) || chunk == HOST_CHUNK
-        {
+        if access.contains(&chunk) || requests.contains(&chunk) || chunk == host {
             ensure!(
                 bundled.insert(chunk, path).is_none(),
                 "渲染包编号 {chunk} 对应多个条目。"
@@ -122,20 +144,15 @@ pub(crate) fn speed_replacements(archive: &Archive) -> Result<Vec<(String, Vec<u
     ensure!(bundled.len() == expected, "应用归档缺少预期的 Fast 条目。");
 
     let rules = [
-        (
-            FastRule::Access,
-            ACCESS_CHUNKS.map(|chunk| bundled[&chunk]).to_vec(),
-        ),
-        (
-            FastRule::Request,
-            REQUEST_CHUNKS.map(|chunk| bundled[&chunk]).to_vec(),
-        ),
-        (FastRule::SavedTier, vec![bundled[&HOST_CHUNK], MAIN_HOST]),
+        (FastRule::Access, access),
+        (FastRule::Request, requests),
+        (FastRule::SavedTier, std::slice::from_ref(&host)),
     ];
-    let mut replacements = Vec::with_capacity(expected + 1);
-    for (rule, paths) in rules {
+    let mut replacements = Vec::with_capacity(expected);
+    for (rule, chunks) in rules {
         let pattern = rule.pattern()?;
-        for path in paths {
+        for chunk in chunks {
+            let path = bundled[chunk];
             let source = archive
                 .read(path)
                 .with_context(|| format!("无法读取 ASAR 条目 {path}。"))?;
@@ -143,4 +160,12 @@ pub(crate) fn speed_replacements(archive: &Archive) -> Result<Vec<(String, Vec<u
         }
     }
     Ok(replacements)
+}
+
+/// 主进程的档位读取逻辑仍在 app.asar，独立于渲染器的打包方式。
+pub(crate) fn host_replacement(archive: &Archive) -> Result<(String, Vec<u8>)> {
+    let rule = FastRule::SavedTier;
+    let source = archive.read(MAIN_HOST)?;
+    let patched = rule.replacement(&source, &rule.pattern()?, MAIN_HOST)?;
+    Ok((MAIN_HOST.to_owned(), patched))
 }

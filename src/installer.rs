@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tempfile::Builder;
 
 use crate::app::{
-    ASAR_PATH, BUNDLE_NAME, BuildIdentity, EARLIER_REPAIR_ASAR_SHA256, PreparedPatch,
-    STOCK_ASAR_SHA256, build_key, copy_bundle, file_sha256, require_unused_path,
+    BUNDLE_NAME, BuildIdentity, EARLIER_REPAIR_ASAR_SHA256, PreparedPatch, SupportedBuild,
+    copy_bundle, require_unused_path,
 };
 use crate::macos::verify_bundle;
 
@@ -33,21 +33,23 @@ struct Receipt {
 
 /// 选定 App 的本地回退记录。
 struct Backup {
+    build: SupportedBuild,
     storage: PathBuf,
     directory: PathBuf,
     bundle: PathBuf,
 }
 
 impl Backup {
-    fn for_app(app: &Path) -> Result<Self> {
+    fn for_app(app: &Path, build: SupportedBuild) -> Result<Self> {
         let parent = app.parent().context("App has no parent directory")?;
         let stem = app.file_stem().context("App has no file name")?;
         let mut storage_name = OsString::from(".freedom-codex-");
         storage_name.push(stem);
         let storage = parent.join(storage_name);
-        let directory = storage.join(build_key());
+        let directory = storage.join(build.key());
         let bundle = directory.join(BUNDLE_NAME);
         Ok(Self {
+            build,
             storage,
             directory,
             bundle,
@@ -92,7 +94,7 @@ impl Backup {
     fn read(&self) -> Result<Receipt> {
         require_real_dir(&self.storage)?;
         require_real_dir(&self.directory)?;
-        BuildIdentity::require_supported(&self.bundle)?;
+        self.build.require_bundle(&self.bundle)?;
         let path = self.directory.join(RECEIPT_NAME);
         let file = OpenOptions::new()
             .read(true)
@@ -106,10 +108,11 @@ impl Backup {
         );
         let receipt: Receipt = serde_json::from_reader(file).context("Read the backup receipt")?;
         let patched = &receipt.patched_sha256;
+        let stock = self.build.stock_fingerprint();
         ensure!(
-            receipt.build == build_key()
-                && receipt.stock_sha256 == STOCK_ASAR_SHA256
-                && patched != STOCK_ASAR_SHA256
+            receipt.build == self.build.key()
+                && receipt.stock_sha256 == stock
+                && patched != &stock
                 && patched.len() == 64
                 && patched
                     .bytes()
@@ -124,12 +127,15 @@ impl Backup {
         let holding = Builder::new()
             .prefix(".prepare-")
             .tempdir_in(&self.storage)?;
-        let staged = holding.path().join(build_key());
+        let key = self.build.key();
+        let staged = holding.path().join(&key);
         DirBuilder::new().mode(0o700).create(&staged)?;
-        copy_bundle(&patched.app(), &staged.join(BUNDLE_NAME))?;
+        let staged_bundle = staged.join(BUNDLE_NAME);
+        copy_bundle(&patched.app(), &staged_bundle)?;
+        self.build.require_bundle(&staged_bundle)?;
         let receipt = Receipt {
-            build: build_key(),
-            stock_sha256: STOCK_ASAR_SHA256.to_owned(),
+            build: key,
+            stock_sha256: self.build.stock_fingerprint(),
             patched_sha256: patched.sha256,
         };
         let mut receipt_file = File::create_new(staged.join(RECEIPT_NAME))?;
@@ -151,36 +157,38 @@ pub(crate) fn status(app: &Path) -> Result<()> {
         "{} {} (build {})",
         identity.identifier, identity.version, identity.build
     );
-    if !identity.supported() {
+    let Some(build) = identity.supported() else {
         println!("Unsupported version.");
         return Ok(());
-    }
+    };
 
-    let digest = file_sha256(&app.join(ASAR_PATH))?;
-    let backup = Backup::for_app(app)?;
-    if digest == STOCK_ASAR_SHA256 {
+    let stock = build.stock_fingerprint();
+    let digest = build.fingerprint(app)?;
+    let backup = Backup::for_app(app, build)?;
+    if digest == stock {
         verify_bundle(app, true)?;
         println!("Supported signed original.");
     } else if backup.exists()? {
         let receipt = backup.read()?;
-        verify_expected_bundle(app, &digest, &receipt.patched_sha256)?;
+        verify_expected_bundle(app, &digest, &receipt.patched_sha256, &stock)?;
         verify_expected_bundle(
             &backup.bundle,
-            &file_sha256(&backup.bundle.join(ASAR_PATH))?,
-            STOCK_ASAR_SHA256,
+            &build.fingerprint(&backup.bundle)?,
+            &stock,
+            &stock,
         )?;
         println!(
             "Freedom Codex patch installed. Original App: {}",
             backup.bundle.display()
         );
-    } else if digest == EARLIER_REPAIR_ASAR_SHA256 {
+    } else if !build.split_webview() && digest == EARLIER_REPAIR_ASAR_SHA256 {
         println!(
             "Recognized earlier repair. Restore its original App before installing this version."
         );
     } else {
         println!("Unrecognized archive fingerprint. No installation is supported on this copy.");
     }
-    println!("ASAR SHA-256: {digest}");
+    println!("ASAR fingerprint (SHA-256): {digest}");
     Ok(())
 }
 
@@ -218,17 +226,19 @@ pub(crate) fn prepare(app: &Path, output: &Path) -> Result<()> {
         patched.changed_resources,
         published.display()
     );
-    println!("ASAR SHA-256: {}", patched.sha256);
+    println!("ASAR fingerprint (SHA-256): {}", patched.sha256);
     Ok(())
 }
 
 /// 将已验证的补丁和官方原版原子交换，保留可回退记录。
 pub(crate) fn install(app: &Path) -> Result<()> {
-    BuildIdentity::require_supported(app)?;
-    let backup = Backup::for_app(app)?;
+    let build = BuildIdentity::require_supported(app)?;
+    let backup = Backup::for_app(app, build)?;
     let _lock = backup.lock()?;
-    let digest = file_sha256(&app.join(ASAR_PATH))?;
-    if digest != STOCK_ASAR_SHA256 {
+    build.require_bundle(app)?;
+    let stock = build.stock_fingerprint();
+    let digest = build.fingerprint(app)?;
+    if digest != stock {
         if backup.exists()? && backup.read()?.patched_sha256 == digest {
             return status(app);
         }
@@ -241,12 +251,7 @@ pub(crate) fn install(app: &Path) -> Result<()> {
     } else {
         backup.prepare(app)?
     };
-    activate(
-        app,
-        &backup.bundle,
-        STOCK_ASAR_SHA256,
-        &receipt.patched_sha256,
-    )?;
+    activate(build, app, &backup.bundle, &stock, &receipt.patched_sha256)?;
     println!("Installed the patch. Open {} as usual.", app.display());
     println!("Original App backup: {}", backup.bundle.display());
     Ok(())
@@ -254,21 +259,18 @@ pub(crate) fn install(app: &Path) -> Result<()> {
 
 /// 使用已有收据找回经过验证的官方原版。
 pub(crate) fn restore(app: &Path) -> Result<()> {
-    BuildIdentity::require_supported(app)?;
-    let backup = Backup::for_app(app)?;
+    let build = BuildIdentity::require_supported(app)?;
+    let backup = Backup::for_app(app, build)?;
     let _lock = backup.lock()?;
-    if file_sha256(&app.join(ASAR_PATH))? == STOCK_ASAR_SHA256 {
+    build.require_bundle(app)?;
+    let stock = build.stock_fingerprint();
+    if build.fingerprint(app)? == stock {
         verify_bundle(app, true)?;
         println!("The original App is already active.");
         return Ok(());
     }
     let receipt = backup.read()?;
-    activate(
-        app,
-        &backup.bundle,
-        &receipt.patched_sha256,
-        STOCK_ASAR_SHA256,
-    )?;
+    activate(build, app, &backup.bundle, &receipt.patched_sha256, &stock)?;
     println!(
         "Restored the signed original. Open {} as usual.",
         app.display()
@@ -276,12 +278,19 @@ pub(crate) fn restore(app: &Path) -> Result<()> {
     Ok(())
 }
 
-fn activate(app: &Path, alternate: &Path, current_sha: &str, alternate_sha: &str) -> Result<()> {
+fn activate(
+    build: SupportedBuild,
+    app: &Path,
+    alternate: &Path,
+    current_sha: &str,
+    alternate_sha: &str,
+) -> Result<()> {
+    let stock = build.stock_fingerprint();
     for (bundle, expected) in [(app, current_sha), (alternate, alternate_sha)] {
-        BuildIdentity::require_supported(bundle)?;
+        build.require_bundle(bundle)?;
         require_stopped(bundle)?;
-        let actual = file_sha256(&bundle.join(ASAR_PATH))?;
-        verify_expected_bundle(bundle, &actual, expected)?;
+        let actual = build.fingerprint(bundle)?;
+        verify_expected_bundle(bundle, &actual, expected, &stock)?;
     }
 
     // 运行中的 node_repl 只在其包内资源逐字节相同时允许保留。
@@ -301,8 +310,7 @@ fn activate(app: &Path, alternate: &Path, current_sha: &str, alternate_sha: &str
     let interrupt = SwapInterrupt::begin()?;
     interrupt.check()?;
     rename_atomically(app, alternate, Rename::Swap)?;
-    let validation =
-        verify_bundle(app, alternate_sha == STOCK_ASAR_SHA256).and_then(|()| interrupt.check());
+    let validation = verify_bundle(app, alternate_sha == stock).and_then(|()| interrupt.check());
     if let Err(error) = validation {
         if let Err(rollback_error) = rename_atomically(app, alternate, Rename::Swap) {
             bail!(
@@ -315,13 +323,13 @@ fn activate(app: &Path, alternate: &Path, current_sha: &str, alternate_sha: &str
     Ok(())
 }
 
-fn verify_expected_bundle(bundle: &Path, actual: &str, expected: &str) -> Result<()> {
+fn verify_expected_bundle(bundle: &Path, actual: &str, expected: &str, stock: &str) -> Result<()> {
     ensure!(
         actual == expected,
         "ASAR differs from the expected fingerprint at {}",
         bundle.display()
     );
-    verify_bundle(bundle, expected == STOCK_ASAR_SHA256)
+    verify_bundle(bundle, expected == stock)
 }
 
 fn require_real_dir(path: &Path) -> Result<()> {
@@ -455,6 +463,64 @@ impl Drop for SwapInterrupt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::BUNDLE_IDENTIFIER;
+    use std::fs;
+
+    #[test]
+    fn backup_keeps_existing_receipt_format_and_rejects_other_builds() -> Result<()> {
+        let root = Builder::new().tempdir()?;
+        let app = root.path().join(BUNDLE_NAME);
+        let old = test_backup(&app, "26.1120.50957", "30866")?;
+        let new = test_backup(&app, "26.1123.101703", "33106")?;
+        assert_eq!(old.storage, new.storage);
+        assert_ne!(old.directory, new.directory);
+        let old_receipt = old.directory.join(RECEIPT_NAME);
+        let new_receipt = new.directory.join(RECEIPT_NAME);
+        let legacy_receipt = format!(
+            r#"{{"build":"26.1120.50957-30866","stock_sha256":"c6488597167abbbeff5a2422cdbe63f7466143b9770a224c9bc6ac2168631f13","patched_sha256":"{}"}}"#,
+            "1".repeat(64),
+        );
+        fs::write(&old_receipt, legacy_receipt)?;
+        old.read()?;
+        fs::copy(old_receipt, &new_receipt)?;
+        assert!(new.read().is_err());
+        let new_record = Receipt {
+            build: new.build.key(),
+            stock_sha256: new.build.stock_fingerprint(),
+            patched_sha256: "1".repeat(64),
+        };
+        serde_json::to_writer(File::create(new_receipt)?, &new_record)?;
+        new.read()?;
+        fs::copy(
+            old.bundle.join("Contents/Info.plist"),
+            new.bundle.join("Contents/Info.plist"),
+        )?;
+        assert!(new.read().is_err());
+        Ok(())
+    }
+
+    fn test_backup(app: &Path, version: &str, number: &str) -> Result<Backup> {
+        let identity = BuildIdentity {
+            version: version.to_owned(),
+            build: number.to_owned(),
+            identifier: BUNDLE_IDENTIFIER.to_owned(),
+        };
+        let build = identity
+            .supported()
+            .context("Expected a supported test build")?;
+        let backup = Backup::for_app(app, build)?;
+        let contents = backup.bundle.join("Contents");
+        fs::create_dir_all(&contents)?;
+        plist::to_file_xml(
+            contents.join("Info.plist"),
+            &std::collections::BTreeMap::from([
+                ("CFBundleShortVersionString", version),
+                ("CFBundleVersion", number),
+                ("CFBundleIdentifier", BUNDLE_IDENTIFIER),
+            ]),
+        )?;
+        Ok(backup)
+    }
 
     #[test]
     fn swap_defers_interrupt_until_after_validation() -> Result<()> {

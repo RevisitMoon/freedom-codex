@@ -1,5 +1,6 @@
 //! 校验 macOS 应用包，并更新暂存副本的 ASAR 完整性与代码签名。
 
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -11,13 +12,12 @@ use anyhow::{Context, Result, ensure};
 use plist::{Dictionary, Value};
 use sha2::{Digest, Sha256};
 
-use crate::app::{BUILD, BUNDLE_IDENTIFIER, VERSION};
+use crate::app::{APP_ARCHIVE, BUNDLE_IDENTIFIER, WEBVIEW_ARCHIVE};
 use crate::asar::Archive;
 
 /// 应用包内 Info.plist 的相对路径。
 pub(crate) const PLIST: &str = "Contents/Info.plist";
 
-const ASAR_RESOURCE: &str = "Resources/app.asar";
 const INTEGRITY_KEY: &str = "ElectronAsarIntegrity";
 const ASAR_ALGORITHM: &str = "SHA256";
 const ELECTRON: &str = "Contents/Frameworks/Codex Framework.framework";
@@ -30,6 +30,15 @@ const OPENAI_REQUIREMENT: &str =
     r#"-R=anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2""#;
 const REQUIRED_SECTION_SIZE: usize = 66;
 const DIGEST_OFFSET: usize = 34;
+
+type ArchiveIntegrity = BTreeMap<&'static str, String>;
+
+/// 已替换的 ASAR 相对路径及其替换前后的归档头摘要。
+pub(crate) struct ArchiveChange<'a> {
+    pub(crate) resource: &'a str,
+    pub(crate) original_header: &'a str,
+    pub(crate) new_header: &'a str,
+}
 
 fn codesign<T: AsRef<OsStr>>(
     path: &Path,
@@ -49,46 +58,71 @@ fn codesign<T: AsRef<OsStr>>(
     Ok(output)
 }
 
-fn read_integrity(path: &Path) -> Result<(Dictionary, String)> {
+fn read_integrity(path: &Path) -> Result<(Dictionary, ArchiveIntegrity)> {
     let plist: Dictionary = plist::from_file(path).context("无法读取应用的 Info.plist。")?;
     ensure!(
-        plist.get("CFBundleIdentifier").and_then(Value::as_string) == Some(BUNDLE_IDENTIFIER)
-            && plist
-                .get("CFBundleShortVersionString")
-                .and_then(Value::as_string)
-                == Some(VERSION)
-            && plist.get("CFBundleVersion").and_then(Value::as_string) == Some(BUILD),
-        "应用的标识或版本与支持的构建不匹配。"
+        plist.get("CFBundleIdentifier").and_then(Value::as_string) == Some(BUNDLE_IDENTIFIER),
+        "应用标识与预期不匹配。"
     );
     let entries = plist
         .get(INTEGRITY_KEY)
         .and_then(Value::as_dictionary)
         .context("Info.plist 缺少 Electron ASAR 完整性数据。")?;
     ensure!(
-        entries.len() == 1,
-        "Info.plist 的 ASAR 完整性条目数量不匹配。"
+        entries.contains_key(APP_ARCHIVE)
+            && (entries.len() == 1
+                || (entries.len() == 2 && entries.contains_key(WEBVIEW_ARCHIVE))),
+        "Info.plist 的 ASAR 完整性条目集合不匹配。"
     );
-    let entry = entries
-        .get(ASAR_RESOURCE)
-        .and_then(Value::as_dictionary)
-        .context("Info.plist 缺少应用 ASAR 的完整性条目。")?;
+    let mut integrity = ArchiveIntegrity::new();
+    for resource in [APP_ARCHIVE, WEBVIEW_ARCHIVE] {
+        let Some(entry) = entries.get(resource) else {
+            continue;
+        };
+        let entry = entry
+            .as_dictionary()
+            .with_context(|| format!("Info.plist 的 ASAR 完整性条目格式无效。{resource}"))?;
+        ensure!(
+            entry.get("algorithm").and_then(Value::as_string) == Some(ASAR_ALGORITHM),
+            "Info.plist 中的 ASAR 完整性算法不匹配。{resource}"
+        );
+        let digest = entry
+            .get("hash")
+            .and_then(Value::as_string)
+            .filter(|digest| {
+                digest.len() == 64
+                    && digest
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+            .with_context(|| format!("Info.plist 中的 ASAR 摘要格式无效。{resource}"))?;
+        integrity.insert(resource, digest.to_owned());
+    }
+    Ok((plist, integrity))
+}
+
+fn integrity_payload(integrity: &ArchiveIntegrity) -> [u8; 32] {
+    // Electron 按资源路径排序，将路径、算法和摘要连接后再计算 SHA-256。
+    let mut digest = Sha256::new();
+    for (resource, header_digest) in integrity {
+        digest.update(resource.as_bytes());
+        digest.update(ASAR_ALGORITHM.as_bytes());
+        digest.update(header_digest.as_bytes());
+    }
+    digest.finalize().into()
+}
+
+fn verify_archive_header(path: &Path, expected_digest: &str) -> Result<()> {
+    let archive = Archive::open(path)?;
     ensure!(
-        entry.get("algorithm").and_then(Value::as_string) == Some(ASAR_ALGORITHM),
-        "Info.plist 中的 ASAR 完整性算法不匹配。"
+        archive.header_digest() == expected_digest,
+        "ASAR 归档头与预期摘要不匹配。{}",
+        path.display()
     );
-    let digest = entry
-        .get("hash")
-        .and_then(Value::as_string)
-        .context("Info.plist 中的 ASAR 摘要格式无效。")?
-        .to_owned();
-    Ok((plist, digest))
+    Ok(())
 }
 
-fn integrity_payload(header_digest: &str) -> [u8; 32] {
-    Sha256::digest(format!("{ASAR_RESOURCE}{ASAR_ALGORITHM}{header_digest}")).into()
-}
-
-fn framework_integrity_offset(framework: &mut File, header_digest: &str) -> Result<u64> {
+fn framework_integrity_offset(framework: &mut File, integrity: &ArchiveIntegrity) -> Result<u64> {
     const MACHO_MAGIC: u32 = 0xfeed_facf;
     const CPU_ARM64: u32 = 0x0100_000c;
     const LC_SEGMENT_64: u32 = 0x19;
@@ -168,7 +202,7 @@ fn framework_integrity_offset(framework: &mut File, header_digest: &str) -> Resu
     framework.read_exact(&mut payload)?;
     ensure!(
         payload[32..DIGEST_OFFSET] == [1, 1]
-            && payload[DIGEST_OFFSET..] == integrity_payload(header_digest),
+            && payload[DIGEST_OFFSET..] == integrity_payload(integrity),
         "Framework 的 ASAR 完整性记录与预期的归档头摘要不匹配。"
     );
     Ok(offset + DIGEST_OFFSET as u64)
@@ -176,15 +210,13 @@ fn framework_integrity_offset(framework: &mut File, header_digest: &str) -> Resu
 
 /// 只读检查 ASAR、Mach-O 和签名，原版应用及保留的助手须由 OpenAI 签名。
 pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
-    let (_, plist_digest) = read_integrity(&app.join(PLIST))?;
-    let archive = Archive::open(&app.join("Contents").join(ASAR_RESOURCE))?;
-    ensure!(
-        plist_digest == archive.header_digest(),
-        "Info.plist 的 ASAR 摘要与实际的归档头不匹配。"
-    );
+    let (_, integrity) = read_integrity(&app.join(PLIST))?;
+    for (resource, digest) in &integrity {
+        verify_archive_header(&app.join("Contents").join(resource), digest)?;
+    }
     let electron = app.join(ELECTRON);
     let mut binary = File::open(electron.join("Codex Framework"))?;
-    framework_integrity_offset(&mut binary, &plist_digest)?;
+    framework_integrity_offset(&mut binary, &integrity)?;
     if original {
         codesign(app, ["--verify", "--deep", "--strict", OPENAI_REQUIREMENT])?;
     } else {
@@ -276,35 +308,59 @@ fn resign(app: &Path, path: &Path, entitlements_file: &Path, electron_process: b
     Ok(())
 }
 
-/// 仅修改 `/private/tmp` 下的暂存应用，替换两处完整性摘要并按内到外签名。
-pub(crate) fn finalize_bundle(
-    app: &Path,
-    original_header_digest: &str,
-    new_header_digest: &str,
-) -> Result<()> {
+/// 仅修改 `/private/tmp` 下的暂存应用，更新归档完整性摘要并从内到外签名。
+pub(crate) fn finalize_bundle(app: &Path, changes: &[ArchiveChange<'_>]) -> Result<()> {
     let app = app.canonicalize().context("无法解析待签名的暂存应用。")?;
     ensure!(
         app.starts_with("/private/tmp") && app.extension() == Some(OsStr::new("app")),
         "只能签名 /private/tmp 下的暂存应用。"
     );
     let plist_path = staged_path(&app, &app.join(PLIST))?;
-    let archive_path = staged_path(&app, &app.join("Contents").join(ASAR_RESOURCE))?;
-    let (mut plist, plist_digest) = read_integrity(&plist_path)?;
-    ensure!(
-        plist_digest == original_header_digest,
-        "Info.plist 的原版 ASAR 摘要不匹配。"
-    );
-    ensure!(
-        Archive::open(&archive_path)?.header_digest() == new_header_digest,
-        "暂存 ASAR 的归档头与预期的新摘要不匹配。"
-    );
+    let (mut plist, original_integrity) = read_integrity(&plist_path)?;
+    ensure!(!changes.is_empty(), "缺少待更新的 ASAR 完整性条目。");
+    let plist_entries = plist
+        .get_mut(INTEGRITY_KEY)
+        .and_then(Value::as_dictionary_mut)
+        .context("无法更新 Info.plist 的 ASAR 完整性数据。")?;
+    let mut new_integrity = original_integrity.clone();
+    let mut changed_resources = HashSet::new();
+    for change in changes {
+        ensure!(
+            changed_resources.insert(change.resource),
+            "ASAR 完整性条目重复更新。{}",
+            change.resource
+        );
+        let digest = new_integrity
+            .get_mut(change.resource)
+            .with_context(|| format!("Info.plist 缺少 ASAR 完整性条目。{}", change.resource))?;
+        ensure!(
+            digest == change.original_header,
+            "Info.plist 的原版 ASAR 摘要不匹配。{}",
+            change.resource
+        );
+        *digest = change.new_header.to_owned();
+        let plist_entry = plist_entries
+            .get_mut(change.resource)
+            .and_then(Value::as_dictionary_mut)
+            .with_context(|| {
+                format!(
+                    "无法更新 Info.plist 的 ASAR 完整性条目。{}",
+                    change.resource
+                )
+            })?;
+        plist_entry.insert("hash".into(), Value::String(change.new_header.into()));
+    }
+    for (resource, digest) in &new_integrity {
+        let archive_path = staged_path(&app, &app.join("Contents").join(resource))?;
+        verify_archive_header(&archive_path, digest)?;
+    }
     let electron = app.join(ELECTRON);
     let framework_binary = staged_path(&app, &electron.join("Codex Framework"))?;
     let mut framework = OpenOptions::new()
         .read(true)
         .write(true)
         .open(&framework_binary)?;
-    let offset = framework_integrity_offset(&mut framework, original_header_digest)?;
+    let offset = framework_integrity_offset(&mut framework, &original_integrity)?;
 
     let helpers_path = staged_path(&app, &electron.join("Helpers"))?;
     let mut helpers = fs::read_dir(helpers_path)?
@@ -340,15 +396,8 @@ pub(crate) fn finalize_bundle(
     }
 
     framework.seek(SeekFrom::Start(offset))?;
-    framework.write_all(&integrity_payload(new_header_digest))?;
+    framework.write_all(&integrity_payload(&new_integrity))?;
     drop(framework);
-    let plist_entry = plist
-        .get_mut(INTEGRITY_KEY)
-        .and_then(Value::as_dictionary_mut)
-        .and_then(|entries| entries.get_mut(ASAR_RESOURCE))
-        .and_then(Value::as_dictionary_mut)
-        .context("无法更新 Info.plist 的 ASAR 完整性条目。")?;
-    plist_entry.insert("hash".into(), Value::String(new_header_digest.into()));
     plist::to_file_xml(&plist_path, &plist).context("无法写入更新后的 Info.plist。")?;
 
     let temporary = tempfile::Builder::new()
@@ -373,4 +422,45 @@ pub(crate) fn finalize_bundle(
     resign(&app, &electron, &entitlements_file, false)?;
     resign(&app, &app, &entitlements_file, true)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_ARCHIVE, ArchiveIntegrity, WEBVIEW_ARCHIVE, integrity_payload};
+
+    #[test]
+    fn framework_digest_matches_single_and_split_stock_archives() {
+        let stock_30866 = ArchiveIntegrity::from([(
+            APP_ARCHIVE,
+            "a6ea716361ce98e0bfb63935d614d6f1f5fcc1ebba5ad5afc17a9cc6e46cb24b".into(),
+        )]);
+        let mut stock_33106 = ArchiveIntegrity::from([
+            (
+                WEBVIEW_ARCHIVE,
+                "78f8aafea752a7f565ccf5e9eb66d175b312a417f43830fe30ad037316e2a080".into(),
+            ),
+            (
+                APP_ARCHIVE,
+                "d3c112b07bb17cc80a38a7d5891a15ae28817042153b6d63bde9defaa806b697".into(),
+            ),
+        ]);
+        let hex_digest = |entries: &ArchiveIntegrity| {
+            integrity_payload(entries)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        };
+        assert_eq!(
+            hex_digest(&stock_30866),
+            "6ae2ecc216c82acf38c88c9d759ba6ec3c1b1656029957cd5a7e7f6b0344c947"
+        );
+        assert_eq!(
+            hex_digest(&stock_33106),
+            "a84ee92a44abb6e1229bbc294489d96e2f4157d2608dc11fabca4d69a662223a"
+        );
+
+        let stock_split_digest = integrity_payload(&stock_33106);
+        stock_33106.insert(WEBVIEW_ARCHIVE, "0".repeat(64));
+        assert_ne!(integrity_payload(&stock_33106), stock_split_digest);
+    }
 }

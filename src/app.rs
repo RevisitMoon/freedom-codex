@@ -11,17 +11,90 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tempfile::{Builder, TempDir};
 
-use crate::{asar::Archive, fast_patch::speed_replacements, macos};
+use crate::{
+    asar::Archive,
+    fast_patch::{host_replacement, renderer_replacements},
+    macos::{self, ArchiveChange},
+};
 
-pub(crate) const VERSION: &str = "26.1120.50957";
-pub(crate) const BUILD: &str = "30866";
 pub(crate) const BUNDLE_IDENTIFIER: &str = "com.openai.codex";
-pub(crate) const STOCK_ASAR_SHA256: &str =
-    "c6488597167abbbeff5a2422cdbe63f7466143b9770a224c9bc6ac2168631f13";
 pub(crate) const EARLIER_REPAIR_ASAR_SHA256: &str =
     "d2a8e993e9a6a6a570bcf78eefb169b11af569c982d1efda8a580a96c0dba0b0";
-pub(crate) const ASAR_PATH: &str = "Contents/Resources/app.asar";
+pub(crate) const APP_ARCHIVE: &str = "Resources/app.asar";
+pub(crate) const WEBVIEW_ARCHIVE: &str = "Resources/webview.asar";
 pub(crate) const BUNDLE_NAME: &str = "ChatGPT.app";
+
+/// 已验证的桌面构建及其官方 ASAR 指纹。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SupportedBuild {
+    pub(crate) version: &'static str,
+    pub(crate) number: &'static str,
+    app_sha256: &'static str,
+    webview_sha256: Option<&'static str>,
+}
+
+const SUPPORTED_BUILDS: [SupportedBuild; 2] = [
+    SupportedBuild {
+        version: "26.1120.50957",
+        number: "30866",
+        app_sha256: "c6488597167abbbeff5a2422cdbe63f7466143b9770a224c9bc6ac2168631f13",
+        webview_sha256: None,
+    },
+    SupportedBuild {
+        version: "26.1123.101703",
+        number: "33106",
+        app_sha256: "8d05f03fdb181ba648e84dd6f28f8d4dd6a36f6bf6a9d250ec9cd9630c70718b",
+        webview_sha256: Some("5609ffc31be92c3fea3193bec625386595bdb74b84c48916c096d6ebe191c578"),
+    },
+];
+
+impl SupportedBuild {
+    /// 包含版本号和构建号的安装收据键。
+    pub(crate) fn key(self) -> String {
+        format!("{}-{}", self.version, self.number)
+    }
+
+    /// 新构建将渲染器单独打包为 webview.asar。
+    pub(crate) fn split_webview(self) -> bool {
+        self.webview_sha256.is_some()
+    }
+
+    /// 官方原版归档指纹，用于验证备份和记录回退状态。
+    pub(crate) fn stock_fingerprint(self) -> String {
+        archive_fingerprint(self.app_sha256, self.webview_sha256)
+    }
+
+    /// 读取 App 的全部受支持归档，旧构建保留原来的单归档指纹。
+    pub(crate) fn fingerprint(self, app: &Path) -> Result<String> {
+        let contents = app.join("Contents");
+        let main = file_sha256(&contents.join(APP_ARCHIVE))?;
+        let webview = self
+            .split_webview()
+            .then(|| file_sha256(&contents.join(WEBVIEW_ARCHIVE)))
+            .transpose()?;
+        Ok(archive_fingerprint(&main, webview.as_deref()))
+    }
+
+    /// 确认路径仍指向当前操作选择的桌面构建。
+    pub(crate) fn require_bundle(self, app: &Path) -> Result<()> {
+        ensure!(
+            BuildIdentity::require_supported(app)? == self,
+            "The App build changed at {}",
+            app.display()
+        );
+        Ok(())
+    }
+}
+
+fn archive_fingerprint(main: &str, webview: Option<&str>) -> String {
+    let Some(webview) = webview else {
+        return main.to_owned();
+    };
+    let mut digest = Sha256::new();
+    digest.update(main.as_bytes());
+    digest.update(webview.as_bytes());
+    format!("{:x}", digest.finalize())
+}
 
 /// 从 App 的 Info.plist 读取的版本与标识。
 #[derive(Deserialize)]
@@ -49,25 +122,27 @@ impl BuildIdentity {
         plist::from_file(&plist).with_context(|| format!("Read {}", plist.display()))
     }
 
-    /// 当前补丁只接受已验证的桌面版构建。
-    pub(crate) fn supported(&self) -> bool {
-        self.identifier == BUNDLE_IDENTIFIER && self.version == VERSION && self.build == BUILD
+    /// 匹配已有适配和指纹的桌面构建。
+    pub(crate) fn supported(&self) -> Option<SupportedBuild> {
+        SUPPORTED_BUILDS.into_iter().find(|build| {
+            self.identifier == BUNDLE_IDENTIFIER
+                && self.version == build.version
+                && self.build == build.number
+        })
     }
 
-    /// 拒绝未适配的构建并输出期望的应用版本。
-    pub(crate) fn require_supported(app: &Path) -> Result<()> {
-        ensure!(
-            Self::read(app)?.supported(),
-            "Unsupported App at {}. Expected {BUNDLE_IDENTIFIER} {VERSION} ({BUILD}).",
-            app.display()
-        );
-        Ok(())
+    /// 拒绝未适配的构建，避免修改布局未知的 App。
+    pub(crate) fn require_supported(app: &Path) -> Result<SupportedBuild> {
+        let identity = Self::read(app)?;
+        identity.supported().with_context(|| {
+            format!(
+                "Unsupported App {} {} at {}",
+                identity.version,
+                identity.build,
+                app.display()
+            )
+        })
     }
-}
-
-/// 与原安装收据兼容的版本与构建键。
-pub(crate) fn build_key() -> String {
-    format!("{VERSION}-{BUILD}")
 }
 
 /// 将签名后的 App 与临时目录绑定，由持有者决定何时发布副本。
@@ -78,36 +153,65 @@ pub(crate) struct PreparedPatch {
 }
 
 impl PreparedPatch {
-    /// 在隔离目录内复制官方 App、重写 ASAR 并校验生成结果。
+    /// 在隔离目录复制官方 App、重写指定归档并验签。
     pub(crate) fn build(source: &Path) -> Result<Self> {
-        verify_stock_bundle(source)?;
+        let build = BuildIdentity::require_supported(source)?;
+        verify_stock_bundle(source, build)?;
         let directory = Builder::new()
             .prefix("freedom-codex-build-")
             .tempdir_in("/private/tmp")?;
         let staged = directory.path().join(BUNDLE_NAME);
         copy_bundle(source, &staged)?;
         // 复制期间桌面版可能自动更新，需要重新校验副本。
-        verify_stock_bundle(&staged)?;
+        verify_stock_bundle(&staged, build)?;
 
-        let installed_archive = staged.join(ASAR_PATH);
-        let archive = Archive::open(&installed_archive)?;
-        let replacements = speed_replacements(&archive)?;
-        ensure!(!replacements.is_empty(), "No verified Fast rules matched.");
-        let rewritten_archive = directory.path().join("app.asar");
-        let new_header_digest = archive.rewrite(&rewritten_archive, &replacements)?;
-        fs::set_permissions(
-            &rewritten_archive,
-            fs::metadata(&installed_archive)?.permissions(),
-        )?;
-        fs::rename(&rewritten_archive, &installed_archive)?;
+        let contents = staged.join("Contents");
+        let main = Archive::open(&contents.join(APP_ARCHIVE))?;
+        let webview = build
+            .split_webview()
+            .then(|| Archive::open(&contents.join(WEBVIEW_ARCHIVE)))
+            .transpose()?;
+        let renderer_edits = renderer_replacements(webview.as_ref().unwrap_or(&main), build)?;
+        let mut main_edits = vec![host_replacement(&main)?];
+        let changed_resources = renderer_edits.len() + main_edits.len();
+        let mut pending = Vec::with_capacity(2);
+        if let Some(webview) = &webview {
+            pending.push((WEBVIEW_ARCHIVE, webview, renderer_edits));
+            pending.push((APP_ARCHIVE, &main, main_edits));
+        } else {
+            let mut combined = renderer_edits;
+            combined.append(&mut main_edits);
+            pending.push((APP_ARCHIVE, &main, combined));
+        }
 
-        macos::finalize_bundle(&staged, archive.header_digest(), &new_header_digest)?;
+        let rewritten_archive = directory.path().join("rewritten.asar");
+        let mut headers = Vec::with_capacity(pending.len());
+        for (resource, archive, edits) in pending {
+            let destination = contents.join(resource);
+            let new_digest = archive.rewrite(&rewritten_archive, &edits)?;
+            fs::set_permissions(
+                &rewritten_archive,
+                fs::metadata(&destination)?.permissions(),
+            )?;
+            fs::rename(&rewritten_archive, &destination)?;
+            headers.push((resource, archive.header_digest(), new_digest));
+        }
+
+        let changes = headers
+            .iter()
+            .map(|(resource, original_header, new_header)| ArchiveChange {
+                resource,
+                original_header,
+                new_header,
+            })
+            .collect::<Vec<_>>();
+        macos::finalize_bundle(&staged, &changes)?;
         macos::verify_bundle(&staged, false)?;
-        let sha256 = file_sha256(&installed_archive)?;
+        let sha256 = build.fingerprint(&staged)?;
         Ok(Self {
             directory,
             sha256,
-            changed_resources: replacements.len(),
+            changed_resources,
         })
     }
 
@@ -116,10 +220,10 @@ impl PreparedPatch {
     }
 }
 
-fn verify_stock_bundle(app: &Path) -> Result<()> {
-    BuildIdentity::require_supported(app)?;
+fn verify_stock_bundle(app: &Path, build: SupportedBuild) -> Result<()> {
+    build.require_bundle(app)?;
     ensure!(
-        file_sha256(&app.join(ASAR_PATH))? == STOCK_ASAR_SHA256,
+        build.fingerprint(app)? == build.stock_fingerprint(),
         "Source ASAR differs from the supported, signed original at {}",
         app.display()
     );
