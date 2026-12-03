@@ -2,14 +2,71 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release.yml'
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.3.0
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Find unpublished release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$REQUESTED_TAG"
+          if [[ -z "$tag" ]]; then
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+              tag="$GITHUB_REF_NAME"
+            else
+              tag="v$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+            fi
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag: $tag"
+            exit 1
+          fi
+          if ! result=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>&1); then
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch && "$result" == *"(HTTP 404)"* ]]; then
+              echo "Waiting for tag $tag"
+              exit 0
+            fi
+            echo "$result" >&2
+            exit 1
+          fi
+          if result=$(gh api "repos/$GH_REPO/releases/tags/$tag" 2>&1); then
+            echo "Release $tag already exists"
+            exit 0
+          elif [[ "$result" != *"(HTTP 404)"* ]]; then
+            echo "$result" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: resolve
+    if: ${{ needs.resolve.outputs.tag != '' }}
     strategy:
       matrix:
         include:
@@ -22,9 +79,12 @@ jobs:
             target: x86_64-pc-windows-msvc
             binary: freedom-codex.exe
     runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install 1.89.0 --profile minimal --target ${{ matrix.target }}
@@ -47,7 +107,7 @@ jobs:
           import zipfile
           from pathlib import Path
 
-          tag = os.environ["GITHUB_REF_NAME"]
+          tag = os.environ["RELEASE_TAG"]
           version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
           if tag != f"v{version}":
               raise SystemExit(f"Tag {tag} does not match Cargo version {version}")
@@ -80,8 +140,12 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [resolve, build]
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ needs.resolve.outputs.tag }}
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
     permissions:
       contents: write
     steps:
@@ -97,8 +161,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          mac="freedom-codex-${GITHUB_REF_NAME}-macos-arm64.tar.gz"
-          win="freedom-codex-${GITHUB_REF_NAME}-windows-x64.zip"
+          mac="freedom-codex-${RELEASE_TAG}-macos-arm64.tar.gz"
+          win="freedom-codex-${RELEASE_TAG}-windows-x64.zip"
           sha256sum --check "$mac.sha256" "$win.sha256"
-          gh release create "$GITHUB_REF_NAME" "$mac" "$mac.sha256" "$win" "$win.sha256" \
-            --verify-tag --title "Freedom Codex $GITHUB_REF_NAME" --generate-notes
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists"
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" "$mac" "$mac.sha256" "$win" "$win.sha256" \
+            --verify-tag --title "Freedom Codex $RELEASE_TAG" --generate-notes
