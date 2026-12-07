@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use tempfile::Builder;
 
 use crate::asar::Archive;
-use crate::fast_patch::{host_replacement, renderer_replacements};
+use crate::fast_patch::{RendererLayout, host_replacement, renderer_replacements};
 
 const VERSION: &str = "26.1123.13983.0";
 const EXECUTABLE: &str = "ChatGPT.exe";
@@ -64,8 +64,8 @@ pub(crate) fn prepare(source: &Path, output: &Path) -> Result<()> {
 
     let main = Archive::open(&app.join(MAIN))?;
     let webview = Archive::open(&app.join(WEBVIEW))?;
-    let host_edits = [host_replacement(&main)?];
-    let renderer_edits = renderer_replacements(&webview, true)?;
+    let host_edits = [host_replacement(&main, RendererLayout::Build33106)?];
+    let renderer_edits = renderer_replacements(&webview, RendererLayout::Build33106)?;
     let main_output = directory.path().join("app.asar");
     let webview_output = directory.path().join("webview.asar");
     let main_header = main.rewrite(&main_output, &host_edits)?;

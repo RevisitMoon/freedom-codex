@@ -148,6 +148,14 @@ impl Backup {
         );
         Ok(receipt)
     }
+
+    fn staged_or_prepare(&self, app: &Path) -> Result<Receipt> {
+        if self.exists()? {
+            self.read()
+        } else {
+            self.prepare(app)
+        }
+    }
 }
 
 /// 显示构建、ASAR 指纹和当前补丁状态。
@@ -230,9 +238,35 @@ pub(crate) fn prepare(app: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 将已验证的补丁和官方原版原子交换，保留可回退记录。
-pub(crate) fn install(app: &Path) -> Result<()> {
+/// 在退出 App 之前生成并验证同卷暂存包。
+#[cfg(target_os = "macos")]
+pub(crate) fn stage(app: &Path) -> Result<()> {
     let build = BuildIdentity::require_supported(app)?;
+    let backup = Backup::for_app(app, build)?;
+    let _lock = backup.lock()?;
+    build.require_bundle(app)?;
+    let stock = build.stock_fingerprint();
+    verify_expected_bundle(app, &build.fingerprint(app)?, &stock, &stock)?;
+    let receipt = backup.staged_or_prepare(app)?;
+    verify_expected_bundle(
+        &backup.bundle,
+        &build.fingerprint(&backup.bundle)?,
+        &receipt.patched_sha256,
+        &stock,
+    )?;
+    println!("Verified staged patch at {}.", backup.bundle.display());
+    Ok(())
+}
+
+/// 将已验证的补丁和官方原版原子交换，保留可回退记录。
+pub(crate) fn install(app: &Path, staged_build: Option<&str>) -> Result<()> {
+    let build = BuildIdentity::require_supported(app)?;
+    if let Some(expected) = staged_build {
+        ensure!(
+            build.key() == expected,
+            "Expected already-staged build {expected}."
+        );
+    }
     let backup = Backup::for_app(app, build)?;
     let _lock = backup.lock()?;
     build.require_bundle(app)?;
@@ -246,10 +280,10 @@ pub(crate) fn install(app: &Path) -> Result<()> {
     }
 
     require_stopped(app)?;
-    let receipt = if backup.exists()? {
+    let receipt = if staged_build.is_some() {
         backup.read()?
     } else {
-        backup.prepare(app)?
+        backup.staged_or_prepare(app)?
     };
     activate(build, app, &backup.bundle, &stock, &receipt.patched_sha256)?;
     println!("Installed the patch. Open {} as usual.", app.display());

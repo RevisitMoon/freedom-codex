@@ -1,25 +1,41 @@
 //! 为支持的桌面构建生成 Fast 档位入口和请求路径的定向修改。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
 use regex::bytes::{Captures, Regex, RegexBuilder};
 
 use crate::asar::Archive;
 
+#[cfg(unix)]
 const LEGACY_ACCESS_CHUNKS: [u32; 12] = [
     25051, 29761, 209295, 209592, 268134, 274339, 510437, 563265, 634554, 662827, 887074, 904989,
 ];
+#[cfg(unix)]
 const LEGACY_REQUEST_CHUNKS: [u32; 7] = [36446, 204276, 208595, 306174, 325898, 731023, 837808];
+#[cfg(unix)]
 const LEGACY_HOST_CHUNK: u32 = 49792;
-const SPLIT_ACCESS_CHUNKS: [u32; 9] = [
+const ACCESS_CHUNKS_33106: [u32; 9] = [
     15417, 29761, 79584, 286750, 309286, 378472, 590930, 641634, 719845,
 ];
-const SPLIT_REQUEST_CHUNKS: [u32; 10] = [
+const REQUEST_CHUNKS_33106: [u32; 10] = [
     49304, 216971, 306174, 337991, 493950, 707353, 713880, 844882, 896565, 922429,
 ];
-const SPLIT_HOST_CHUNK: u32 = 400187;
+const HOST_CHUNK_33106: u32 = 400187;
+const ACCESS_CHUNKS_33981: [u32; 8] = [23127, 29761, 34512, 479879, 637510, 784418, 887074, 906577];
+const REQUEST_CHUNKS_33981: [u32; 5] = [264443, 313360, 325804, 456011, 993508];
+const SETTINGS_CHUNKS_33981: [u32; 2] = [637510, 905476];
+const HOST_CHUNK_33981: u32 = 710843;
 const MAIN_HOST: &str = ".vite/build/app-server-host.js";
+
+/// 官方 ASAR 中的渲染器资源布局。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RendererLayout {
+    #[cfg(unix)]
+    Legacy,
+    Build33106,
+    Build33981,
+}
 
 /// 按桌面端读取 Fast 档位的入口选择对应的替换规则。
 #[derive(Clone, Copy)]
@@ -30,6 +46,10 @@ enum FastRule {
     Request,
     /// 让本地供应商读取已经保存的档位。
     SavedTier,
+    /// 保留排队消息明确指定的档位。
+    QueuedTier,
+    /// 让设置页索引读取供应商的实际档位。
+    SpeedSettings,
 }
 
 impl FastRule {
@@ -53,15 +73,50 @@ impl FastRule {
                 r#"return (?P<same1>\w+)\.account\?\.type==="chatgpt"\|\|"#,
                 r#"(?P<same2>\w+)\.account\?\.type==="amazonBedrock")\},e\.getThreadModelProvider\("#,
             ),
+            Self::QueuedTier => concat!(
+                r#"if\(null==(?P<submission>\w+)\.serviceTier\)return null;"#,
+                r#"(?P<gate>let\{account:(?P<account>\w+)\}=await e\.getAccount\(\{priority:"critical"\}\);"#,
+                r#"return (?P<same1>\w+)\?\.type==="chatgpt"\|\|(?P<same2>\w+)\?\.type==="amazonBedrock")"#,
+                r#"\?(?P<submission_same>\w+)\.serviceTier:null\}\)\(\),"#,
+            ),
+            Self::SpeedSettings => concat!(
+                r#"section:"general-settings",id:"general-speed",title:\w+\.label,description:\w+\.description\}"#,
+                r#".{1,140},(?P<primary>\w+)=(?P<resolve_primary>\w+)\(e,t\),\w+=e\(\w+\.Dc\),"#,
+                r#"(?P<secondary>\w+)=(?P<resolve_secondary>\w+)\(e,\w+\);"#,
+                r#"(?P<gate>if\(null==(?P<primary_same>\w+)\|\|null==(?P<secondary_same>\w+)\)return null;"#,
+                r#"(?P<settings_body>.{1,2600}?function (?P<resolve>\w+)\(e,t\)\{let (?P<state>\w+)="#,
+                r#""local"===t\?e\(\w+\.\$S\):e\((?P<host_store>\w+)\.bV,t\);"#,
+                r#"if\(null==(?P<state1>\w+)\|\|\("authLoading"in (?P<state2>\w+)\?"#,
+                r#"(?P<state3>\w+)\.authLoading:(?P<state4>\w+)\.isLoading\)\))return null;"#,
+                r#"let\{authMethod:(?P<account>\w+)\}=(?P<state5>\w+);return"chatgpt"===(?P<same1>\w+)\|\|"#,
+                r#""personalAccessToken"===(?P<same2>\w+)\|\|"amazonBedrock"===(?P<same3>\w+)\?(?P<same4>\w+):null)\}"#,
+            ),
         };
         Ok(RegexBuilder::new(source).unicode(false).build()?)
     }
 
     fn is_same_account(self, captures: &Captures<'_>) -> bool {
         let account = &captures["account"];
-        account == &captures["same1"]
-            && account == &captures["same2"]
-            && (!matches!(self, Self::Access) || account == &captures["same3"])
+        if account != &captures["same1"] || account != &captures["same2"] {
+            return false;
+        }
+        match self {
+            Self::Access => account == &captures["same3"],
+            Self::Request | Self::SavedTier => true,
+            Self::QueuedTier => captures["submission"] == captures["submission_same"],
+            Self::SpeedSettings => {
+                account == &captures["same3"]
+                    && account == &captures["same4"]
+                    && captures["primary"] == captures["primary_same"]
+                    && captures["secondary"] == captures["secondary_same"]
+                    && ["resolve_primary", "resolve_secondary"]
+                        .iter()
+                        .all(|name| captures[*name] == captures["resolve"])
+                    && ["state1", "state2", "state3", "state4", "state5"]
+                        .iter()
+                        .all(|name| captures[*name] == captures["state"])
+            }
+        }
     }
 
     fn replacement(self, source: &[u8], pattern: &Regex, path: &str) -> Result<Vec<u8>> {
@@ -76,32 +131,50 @@ impl FastRule {
             "{path} 内有多个 Fast 规则匹配位置。"
         );
         let account = std::str::from_utf8(&captures["account"])?;
-        let end = captures
-            .name("gate")
-            .context("Fast 规则缺少插入位置。")?
-            .end();
-        let (offset, extra) = match self {
+        let gate = captures.name("gate").context("Fast 规则缺少替换位置。")?;
+        let end = gate.end();
+        let (range, extra) = match self {
             Self::Access => (
-                end,
+                end..end,
                 format!(
                     r#"||{account}?.authMethod==="apikey"||({account}?.authMethod==null&&{account}?.requiresAuth===false)"#
                 ),
             ),
             Self::Request => (
-                end - 1,
+                end - 1..end - 1,
                 format!(r#"&&"apikey"!=={account}&&!({account}==null&&t==="local")"#),
             ),
             Self::SavedTier => (
-                end,
+                end..end,
                 format!(
                     r#"||{account}.account?.type==="apiKey"||(e.getHostId()==="local"&&{account}.requiresOpenaiAuth===false)"#
                 ),
             ),
+            Self::QueuedTier => (
+                gate.range(),
+                format!(
+                    r#"let {account}=await e.getAccount({{priority:"critical"}});return {account}.account?.type==="chatgpt"||{account}.account?.type==="amazonBedrock"||{account}.account?.type==="apiKey"||(e.getHostId()==="local"&&{account}.requiresOpenaiAuth===false)"#
+                ),
+            ),
+            Self::SpeedSettings => {
+                let primary = std::str::from_utf8(&captures["primary"])?;
+                let secondary = std::str::from_utf8(&captures["secondary"])?;
+                let body = std::str::from_utf8(&captures["settings_body"])?;
+                let state = std::str::from_utf8(&captures["state"])?;
+                let host_store = std::str::from_utf8(&captures["host_store"])?;
+                // 已验证的本地无令牌模式以 null 为查询键，使用 undefined 表示尚未就绪。
+                (
+                    gate.range(),
+                    format!(
+                        r#"if(void 0==={primary}||void 0==={secondary})return null;{body}return void 0;let{{authMethod:{account}}}={state};return"chatgpt"==={account}||"personalAccessToken"==={account}||"amazonBedrock"==={account}||"apikey"==={account}?{account}:"local"===t&&null=={account}&&e({host_store}.bV,t)?.account?.requiresOpenaiAuth===false?null:void 0"#
+                    ),
+                )
+            }
         };
         let mut output = Vec::with_capacity(source.len() + extra.len());
-        output.extend_from_slice(&source[..offset]);
+        output.extend_from_slice(&source[..range.start]);
         output.extend_from_slice(extra.as_bytes());
-        output.extend_from_slice(&source[offset..]);
+        output.extend_from_slice(&source[range.end..]);
         Ok(output)
     }
 }
@@ -109,24 +182,46 @@ impl FastRule {
 /// 根据实际构建找到 Fast 菜单、请求校验与档位读取的渲染器资源。
 pub(crate) fn renderer_replacements(
     archive: &Archive,
-    split_webview: bool,
+    layout: RendererLayout,
 ) -> Result<Vec<(String, Vec<u8>)>> {
-    let (access, requests, host): (&[u32], &[u32], u32) = if split_webview {
-        (
-            &SPLIT_ACCESS_CHUNKS,
-            &SPLIT_REQUEST_CHUNKS,
-            SPLIT_HOST_CHUNK,
-        )
-    } else {
-        (
+    let (access, requests, host): (&[u32], &[u32], u32) = match layout {
+        #[cfg(unix)]
+        RendererLayout::Legacy => (
             &LEGACY_ACCESS_CHUNKS,
             &LEGACY_REQUEST_CHUNKS,
             LEGACY_HOST_CHUNK,
-        )
+        ),
+        RendererLayout::Build33106 => (
+            &ACCESS_CHUNKS_33106,
+            &REQUEST_CHUNKS_33106,
+            HOST_CHUNK_33106,
+        ),
+        RendererLayout::Build33981 => (
+            &ACCESS_CHUNKS_33981,
+            &REQUEST_CHUNKS_33981,
+            HOST_CHUNK_33981,
+        ),
     };
+    let includes_queued_tier = layout == RendererLayout::Build33981;
+    let settings: &[u32] = if includes_queued_tier {
+        &SETTINGS_CHUNKS_33981
+    } else {
+        &[]
+    };
+    let host = std::slice::from_ref(&host);
+    let rules = [
+        (FastRule::Access, access),
+        (FastRule::Request, requests),
+        (FastRule::SavedTier, host),
+        (
+            FastRule::QueuedTier,
+            if includes_queued_tier { host } else { &[] },
+        ),
+        (FastRule::SpeedSettings, settings),
+    ];
+    let targets: HashSet<_> = rules.iter().flat_map(|(_, chunks)| chunks.iter()).collect();
     let chunk_path = regex::Regex::new(r"\Awebview/assets/async/([0-9]+)\.[0-9a-f]+\.js\z")?;
-    let expected = access.len() + requests.len() + 1;
-    let mut bundled = HashMap::with_capacity(expected);
+    let mut bundled = HashMap::with_capacity(targets.len());
     for path in archive.paths() {
         let Some(captures) = chunk_path.captures(path) else {
             continue;
@@ -134,25 +229,29 @@ pub(crate) fn renderer_replacements(
         let Ok(chunk) = captures[1].parse::<u32>() else {
             continue;
         };
-        if access.contains(&chunk) || requests.contains(&chunk) || chunk == host {
+        if targets.contains(&chunk) {
             ensure!(
                 bundled.insert(chunk, path).is_none(),
                 "渲染包编号 {chunk} 对应多个条目。"
             );
         }
     }
-    ensure!(bundled.len() == expected, "应用归档缺少预期的 Fast 条目。");
-
-    let rules = [
-        (FastRule::Access, access),
-        (FastRule::Request, requests),
-        (FastRule::SavedTier, std::slice::from_ref(&host)),
-    ];
-    let mut replacements = Vec::with_capacity(expected);
+    ensure!(
+        bundled.len() == targets.len(),
+        "应用归档缺少预期的 Fast 条目。"
+    );
+    let mut replacements: Vec<(String, Vec<u8>)> = Vec::with_capacity(targets.len());
     for (rule, chunks) in rules {
+        if chunks.is_empty() {
+            continue;
+        }
         let pattern = rule.pattern()?;
         for chunk in chunks {
             let path = bundled[chunk];
+            if let Some((_, source)) = replacements.iter_mut().find(|(name, _)| name == path) {
+                *source = rule.replacement(source, &pattern, path)?;
+                continue;
+            }
             let source = archive
                 .read(path)
                 .with_context(|| format!("无法读取 ASAR 条目 {path}。"))?;
@@ -162,10 +261,17 @@ pub(crate) fn renderer_replacements(
     Ok(replacements)
 }
 
-/// 主进程的档位读取逻辑仍在 app.asar，独立于渲染器的打包方式。
-pub(crate) fn host_replacement(archive: &Archive) -> Result<(String, Vec<u8>)> {
+/// 修改 app.asar 中的主进程档位逻辑。
+pub(crate) fn host_replacement(
+    archive: &Archive,
+    layout: RendererLayout,
+) -> Result<(String, Vec<u8>)> {
     let rule = FastRule::SavedTier;
     let source = archive.read(MAIN_HOST)?;
-    let patched = rule.replacement(&source, &rule.pattern()?, MAIN_HOST)?;
+    let mut patched = rule.replacement(&source, &rule.pattern()?, MAIN_HOST)?;
+    if layout == RendererLayout::Build33981 {
+        let rule = FastRule::QueuedTier;
+        patched = rule.replacement(&patched, &rule.pattern()?, MAIN_HOST)?;
+    }
     Ok((MAIN_HOST.to_owned(), patched))
 }

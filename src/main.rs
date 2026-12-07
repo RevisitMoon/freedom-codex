@@ -39,8 +39,15 @@ enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Stage and verify the macOS patch while the App is still open.
+    #[cfg(target_os = "macos")]
+    Stage,
     /// Install the patch and preserve the original bundle.
-    Install,
+    Install {
+        /// Require an already staged patch for this exact version-build.
+        #[arg(long)]
+        staged_build: Option<String>,
+    },
     /// Atomically restore the signed original bundle.
     Restore,
 }
@@ -83,14 +90,16 @@ fn run(cli: Cli) -> Result<()> {
     return match cli.command {
         Command::Status => installer::status(&app),
         Command::Prepare { output } => installer::prepare(&app, &expand_home(&output)?),
-        Command::Install => installer::install(&app),
+        #[cfg(target_os = "macos")]
+        Command::Stage => installer::stage(&app),
+        Command::Install { staged_build } => installer::install(&app, staged_build.as_deref()),
         Command::Restore => installer::restore(&app),
     };
     #[cfg(all(windows, target_arch = "x86_64"))]
     return match cli.command {
         Command::Status => windows::status(&app),
         Command::Prepare { output } => windows::prepare(&app, &expand_home(&output)?),
-        Command::Install | Command::Restore => {
+        Command::Install { .. } | Command::Restore => {
             anyhow::bail!("On Windows, use prepare to create a standalone copy.")
         }
     };

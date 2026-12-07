@@ -124,6 +124,7 @@ jobs:
               archive = output / f"{stem}.tar.gz"
               with tarfile.open(archive, "w:gz") as package:
                   package.add(binary, arcname=binary.name)
+                  package.add("scripts/install-macos.zsh", arcname="install-macos.zsh")
           else:
               archive = output / f"{stem}.zip"
               with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as package:

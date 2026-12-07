@@ -13,7 +13,7 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
-    fast_patch::{host_replacement, renderer_replacements},
+    fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
 };
 
@@ -31,20 +31,30 @@ pub(crate) struct SupportedBuild {
     pub(crate) number: &'static str,
     app_sha256: &'static str,
     webview_sha256: Option<&'static str>,
+    renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 2] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 3] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
         app_sha256: "c6488597167abbbeff5a2422cdbe63f7466143b9770a224c9bc6ac2168631f13",
         webview_sha256: None,
+        renderer: RendererLayout::Legacy,
     },
     SupportedBuild {
         version: "26.1123.101703",
         number: "33106",
         app_sha256: "8d05f03fdb181ba648e84dd6f28f8d4dd6a36f6bf6a9d250ec9cd9630c70718b",
         webview_sha256: Some("5609ffc31be92c3fea3193bec625386595bdb74b84c48916c096d6ebe191c578"),
+        renderer: RendererLayout::Build33106,
+    },
+    SupportedBuild {
+        version: "26.1201.41126",
+        number: "33981",
+        app_sha256: "05840a4e07133d80d22cb1653841c1679c903090bd230d0f59f523f0be1541ce",
+        webview_sha256: Some("b6a93f6112445258f41c4b1b629bf8af689b76f89d9541e104f5060d70c8a2a1"),
+        renderer: RendererLayout::Build33981,
     },
 ];
 
@@ -172,8 +182,8 @@ impl PreparedPatch {
             .then(|| Archive::open(&contents.join(WEBVIEW_ARCHIVE)))
             .transpose()?;
         let renderer_edits =
-            renderer_replacements(webview.as_ref().unwrap_or(&main), build.split_webview())?;
-        let mut main_edits = vec![host_replacement(&main)?];
+            renderer_replacements(webview.as_ref().unwrap_or(&main), build.renderer)?;
+        let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);
         if let Some(webview) = &webview {
