@@ -68,6 +68,7 @@ $patcher = '.\freedom-codex\freedom-codex.exe'
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
 - macOS 构建 `33981` 重新打包了 `webview.asar` 中的速度菜单和请求模块。补丁使用该构建专用的资源列表，并调整设置项可见性与队列恢复时的档位读取。模型目录继续决定菜单中的速度选项。
+- 构建 `33981` 的补丁更新了 16 个 JavaScript 资源。独立副本通过了安装和回退验证，回退后通过官方签名校验。隔离桌面实例在设置中保存 Fast 后，GPT‑6.2 Astra 向本地模拟 Responses 接口发送了 `priority`，并显示了回复。正式 App 通过代理启动器重开后，观察到了 Electron 子进程的代理双向流量。
 - macOS 构建 `33106` 和 Windows x64 在隔离配置下通过原生 Fast 菜单和档位保存验证。Sol 和 Astra 均向本地模拟 Responses 接口发送了 `priority`，桌面正常显示回复。
 - macOS 构建 `33106` 验证了安装和回退，恢复后的官方签名及 ASAR 指纹通过校验。构建 `30866` 生成的补丁 ASAR 与 v0.1.0 的产物指纹一致。
 - Windows 的隔离测试在模型目录声明 Ultrafast 后，捕获到客户端发送 `ultrafast`。该测试的上游是本地模拟接口。
