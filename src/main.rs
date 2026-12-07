@@ -15,12 +15,14 @@ mod fast_patch;
 mod installer;
 #[cfg(unix)]
 mod macos;
+#[cfg(unix)]
+mod sidebar_patch;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows;
 
 /// 安装目标与补丁操作。
 #[derive(Parser)]
-#[command(version, about = "Build and install the Codex desktop Fast patch")]
+#[command(version, about = "Build and install Freedom Codex desktop patches")]
 struct Cli {
     /// App directory to inspect or patch (required on Windows).
     #[arg(long)]

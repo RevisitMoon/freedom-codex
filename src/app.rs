@@ -15,6 +15,7 @@ use crate::{
     asar::Archive,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
+    sidebar_patch,
 };
 
 pub(crate) const BUNDLE_IDENTIFIER: &str = "com.openai.codex";
@@ -181,8 +182,11 @@ impl PreparedPatch {
             .split_webview()
             .then(|| Archive::open(&contents.join(WEBVIEW_ARCHIVE)))
             .transpose()?;
-        let renderer_edits =
-            renderer_replacements(webview.as_ref().unwrap_or(&main), build.renderer)?;
+        let renderer_archive = webview.as_ref().unwrap_or(&main);
+        let mut renderer_edits = renderer_replacements(renderer_archive, build.renderer)?;
+        if build.renderer == RendererLayout::Build33981 {
+            sidebar_patch::add_replacements(renderer_archive, &mut renderer_edits)?;
+        }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);

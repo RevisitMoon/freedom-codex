@@ -11,7 +11,7 @@ usage() {
     print -r -- "Usage: $script_name FREEDOM_CODEX [--launcher ANYPROXY_LAUNCHER.app]"
     print -r -- "Stage the patch, then queue installation and relaunch of $app."
     print -r -- "The optional anyProxy launcher must be build 3 or later and target $app."
-    print -r -- "An already-patched App only restarts to apply a requested proxy."
+    print -r -- "An App with the current patch only restarts to apply a requested proxy."
 }
 
 fail() {
@@ -38,6 +38,13 @@ require_same_app() {
 require_stage() {
     [[ -f "${staged_app:h}/receipt.json" && -d "$staged_app" ]] ||
         fail "The staged patch or its receipt is missing. Run the installer again."
+}
+
+require_installable_state() {
+    local state="$1"
+    [[ "$state" == *"Supported signed original."* ||
+       "$state" == *"Earlier Freedom Codex Fast patch installed. Sidebar update available."* ]] ||
+        fail "The selected App must be a supported signed original or the verified Fast patch."
 }
 
 configure_proxy_launcher() {
@@ -229,8 +236,7 @@ install_worker() {
         restart_patched_with_proxy
         return 0
     fi
-    [[ "$active_state" == *"Supported signed original."* ]] ||
-        fail "The selected App is no longer a supported signed original."
+    require_installable_state "$active_state"
     require_stage
     /usr/bin/codesign --verify --deep --strict "$staged_app" ||
         fail "The staged App did not pass signature verification."
@@ -311,8 +317,7 @@ if [[ "$active_state" == *"Freedom Codex patch installed."* ]]; then
     fi
     require_proxy_ready
 else
-    [[ "$active_state" == *"Supported signed original."* ]] ||
-        fail "The selected App is not a supported signed original."
+    require_installable_state "$active_state"
     require_proxy_ready
 
     if ! stage_output="$("$installer" --app "$app" stage)"; then

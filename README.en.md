@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Freedom Codex is a command-line tool that patches a local installation of the Codex desktop app. It lets users of custom API providers select speed tiers in the native interface using the app's existing configuration and request flow. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
+Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
 
 ## Supported versions
 
@@ -17,16 +17,16 @@ The tool matches each patch against the official build and file fingerprints. Af
 
 ## macOS
 
-Download `freedom-codex-v0.4.0-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.1-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.0-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.0-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.1-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.1-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
 
-The script stages and verifies the patch before a detached launchd job quits `/Applications/ChatGPT.app`, installs the patch, and reopens the app. It prints a log directory. The `result` file records the exit code and final phase, with `0 complete` indicating success. Pass an AnyProxy Codex launcher that supports `--check` and `--no-alert` (build 3 or newer) to reopen Codex through that launcher.
+The script stages and verifies the patch before a detached launchd job quits `/Applications/ChatGPT.app`, installs the patch, and reopens the app. The same command upgrades an existing v0.4.0 installation of macOS build `33981` using the saved official bundle. The script prints a log directory. The `result` file records the exit code and final phase, with `0 complete` indicating success. Pass an AnyProxy Codex launcher that supports `--check` and `--no-alert` (build 3 or newer) to reopen Codex through that launcher.
 
 ```bash
 /bin/zsh ./install-macos.zsh ./freedom-codex --launcher "/path/to/Codex Proxy Launcher.app"
@@ -36,10 +36,10 @@ To install manually, run `./freedom-codex stage`, quit Codex, and run `./freedom
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.0-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.1-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.0-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.1-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'
@@ -63,12 +63,18 @@ Choose a tier under **Settings → General → Speed**. The menu reflects the ac
 - **Fast** sends `service_tier: "priority"`. The bundled catalogs in macOS build `33106` and Windows MSIX `26.1123.13983.0` declare Fast for GPT‑6.2 Sol and Astra.
 - **Ultrafast** sends `service_tier: "ultrafast"`. If your provider's online model catalog declares Ultrafast for the selected model, you can configure it with `model_catalog_url` under that provider. Actual acceleration depends on the provider and upstream account.
 
+## Local project sections
+
+On macOS build `33981`, open a local project's sidebar menu and choose **Section → New section…**. For example, create an `OPS` section and add other projects from the same menu. Each project keeps its own working directory and its chats.
+
+Codex normally uses the signed-in account to load custom sections and decide whether to show the menu. [sidebar_patch.rs](src/sidebar_patch.rs) modifies the menu, project placement, and section state in `webview.asar`. The desktop app saves sections for local folder projects in a dedicated on-device setting when using a custom provider.
+
 ## Implementation and verification
 
 The tool identifies supported builds by their official file fingerprints, patches the JavaScript for the speed menu and saved tiers, and recomputes ASAR integrity digests. On macOS it updates app metadata and applies local ad-hoc signing. On Windows it updates the embedded archive digests in the standalone copy's `ChatGPT.exe`.
 
 - macOS build `33981` repackages the speed menu and request modules in `webview.asar`. The patch uses a build-specific list of resources and updates settings visibility and the tier on resumed queued turns. The active model catalog continues to determine which speeds are shown.
-- The patch for build `33981` updates 16 JavaScript resources. Installation and restoration were verified on a separate copy, and the restored copy passed official signature verification. In an isolated desktop instance, saving Fast caused GPT‑6.2 Astra to send `priority` to a local mock Responses endpoint and display its reply. After reopening the installed app through the proxy launcher, an Electron helper exchanged traffic through the proxy.
+- The Fast and section patches for build `33981` update 23 JavaScript resources. In an isolated desktop instance, an `OPS` section and its two local projects survived a restart and kept their working directories. GPT‑6.2 Astra sent `priority` to a local mock Responses endpoint and displayed its reply. During the v0.4.0 rollout, an Electron helper exchanged traffic through the proxy after the installed app reopened through the proxy launcher.
 - On macOS build `33106` and Windows x64, the native Fast menu and saved tier were verified in isolated configurations. Both Sol and Astra sent `priority` to a local mock Responses endpoint, and their replies appeared in the desktop app.
 - Installation and restoration were verified on macOS build `33106`. The restored app passed verification of its official signature and ASAR fingerprints. On build `30866`, the patched ASAR matched the v0.1.0 artifact's fingerprint.
 - An isolated Windows test confirmed that Codex sent `ultrafast` to a local mock endpoint when the active model catalog declared that tier.
