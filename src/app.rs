@@ -13,7 +13,7 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
-    desktop_shortcuts,
+    desktop_actions, desktop_shortcuts,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
     sidebar_patch,
@@ -206,6 +206,7 @@ impl PreparedPatch {
             sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
         }
         if build.renderer == RendererLayout::Build38623 {
+            desktop_actions::add_replacements(renderer_archive, &mut renderer_edits)?;
             desktop_shortcuts::add_replacements(renderer_archive, &mut renderer_edits)?;
         }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];

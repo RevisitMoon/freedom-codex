@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. Build `38623` also restores the Spotlight search and region screenshot shortcuts. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
+Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. Build `38623` also restores Spotlight search, region screenshots, Appshots, and opening a local chat in a separate window. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
 
 ## Supported versions
 
@@ -19,16 +19,16 @@ The tool matches each patch against the official build and file fingerprints. Af
 
 ## macOS
 
-Download `freedom-codex-v0.4.3-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.4-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.3-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.3-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.4-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.4-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
 
-The script stages and verifies the patch before a detached launchd job quits `/Applications/ChatGPT.app`, installs the patch, and reopens the app. The same command upgrades an existing v0.4.0 installation of macOS build `33981` using the saved official bundle. The script prints a log directory. The `result` file records the exit code and final phase, with `0 complete` indicating success. Pass an AnyProxy Codex launcher that supports `--check` and `--no-alert` (build 3 or newer) to reopen Codex through that launcher.
+The script stages and verifies the patch before a detached launchd job quits `/Applications/ChatGPT.app`, installs the patch, and reopens the app. The same command upgrades v0.4.0 on macOS build `33981` or v0.4.3 on build `38623` using the saved official bundle. The script prints a log directory. The `result` file records the exit code and final phase, with `0 complete` indicating success. Pass an AnyProxy Codex launcher that supports `--check` and `--no-alert` (build 3 or newer) to reopen Codex through that launcher.
 
 ```bash
 /bin/zsh ./install-macos.zsh ./freedom-codex --wait-for-exit --launcher "/path/to/Codex Proxy Launcher.app"
@@ -40,10 +40,10 @@ To install manually, run `./freedom-codex stage`, quit Codex, and run `./freedom
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.3-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.4-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.3-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.4-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'
@@ -73,17 +73,19 @@ On macOS builds `33981`, `36969`, and `38623`, open a local project's sidebar me
 
 Codex normally uses the signed-in account to load custom sections and decide whether to show the menu. [sidebar_patch.rs](src/sidebar_patch.rs) modifies the menu, project placement, and section state in `webview.asar`. The desktop app saves sections for local folder projects in a dedicated on-device setting when using a custom provider.
 
-## Local macOS shortcuts
+## Local macOS shortcuts and windows
 
 In build `38623`, look in **Settings → Keyboard shortcuts** for Spotlight search and the commands that attach a screenshot selection to the current or a new chat. The defaults are `⌥K`, `⌃⇧4`, and `⌃⌥⇧4`, respectively. Each screenshot goes into the draft for you to send. macOS handles screen recording permissions, and the app checks whether the chat accepts images.
 
 [desktop_shortcuts.rs](src/desktop_shortcuts.rs) enables the controls for API key and sign-in-free configurations with access to local Codex. The app uses its existing shortcut handlers. Codex Cloud, mobile remote control, and connectors rely on their respective service authorizations. [Official feature availability](https://learn.chatgpt.com/docs/pricing#feature-availability)
 
+In build `38623`, choose **Open in new window** from the title menu to open the existing local chat. **Settings → Appshots** has controls for the frontmost-window capture shortcut and its destination. The default shortcut is pressing both Command keys. Appshots still uses macOS screen recording and accessibility permissions and honors the workspace policy. [Appshots documentation](https://learn.chatgpt.com/docs/appshots)
+
 ## Implementation and verification
 
 The tool identifies supported builds by their official file fingerprints, patches the JavaScript for the speed menu and saved tiers, and recomputes ASAR integrity digests. On macOS it updates app metadata and applies local ad-hoc signing. On Windows it updates the embedded archive digests in the standalone copy's `ChatGPT.exe`.
 
-- The patch for macOS build `38623` updates 26 JavaScript resources for speed validation, queued messages, sidebar sections, and desktop shortcuts. It reuses the existing local section storage key. An isolated test selected Fast from the native menu and captured `service_tier: "priority"` at the mock endpoint. It also confirmed that sections survived a restart, projects retained their working directories, and all three shortcut settings appeared. The patch retains and verifies the official signature of the `Codex (Aperitif)` helper.
+- The patch for macOS build `38623` updates 26 JavaScript resources for speed validation, queued messages, sidebar sections, desktop shortcuts, Appshots, and separate chat windows. It reuses the existing local section storage key. An isolated test selected Fast from the native menu and captured `service_tier: "priority"` at the mock endpoint. It also confirmed that sections survived a restart, projects retained their working directories, and all three shortcut settings appeared. An isolated test opened the same chat in a second native window. Appshots settings were visible, and a selector test confirmed that workspace denial still takes precedence. Native capture needs verification with system permission. The patch retains and verifies the official signature of the `Codex (Aperitif)` helper.
 - The speed and section patches for macOS build `36969` update 27 JavaScript resources and reuse the local section storage key from `33981`. Isolated tests confirmed that a request sent with Fast configured included `service_tier: "priority"`, sections survived a restart, and projects in a section used their own working directories. Restoring the official bundle recovered its fingerprints and signature. The patch retains and verifies the official signature of the `Codex (Aperitif)` helper. Browser connectivity needs verification after installation.
 - macOS build `33981` repackages the speed menu and request modules in `webview.asar`. The patch uses a build-specific list of resources and updates settings visibility and the tier on resumed queued turns. The active model catalog continues to determine which speeds are shown.
 - The Fast and section patches for build `33981` update 23 JavaScript resources. In an isolated desktop instance, an `OPS` section and its two local projects survived a restart and kept their working directories. GPT‑6.2 Astra sent `priority` to a local mock Responses endpoint and displayed its reply. During the v0.4.0 rollout, an Electron helper exchanged traffic through the proxy after the installed app reopened through the proxy launcher.

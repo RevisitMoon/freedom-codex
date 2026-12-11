@@ -44,8 +44,9 @@ require_stage() {
 require_installable_state() {
     local state="$1"
     [[ "$state" == *"Supported signed original."* ||
-       "$state" == *"Earlier Freedom Codex Fast patch installed. Sidebar update available."* ]] ||
-        fail "The selected App must be a supported signed original or the verified Fast patch."
+       "$state" == *"Earlier Freedom Codex Fast patch installed. Sidebar update available."* ||
+       "$state" == *"Earlier Freedom Codex patch installed. Desktop actions update available."* ]] ||
+        fail "The selected App must be a supported signed original or a verified upgradable patch."
 }
 
 configure_proxy_launcher() {

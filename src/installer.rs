@@ -23,6 +23,8 @@ use crate::macos::verify_bundle;
 const NATIVE_TOOLS: &str = "Contents/Resources/cua_node";
 const RECEIPT_NAME: &str = "receipt.json";
 const FAST_ONLY_33981: &str = "26aac12fb212a02f16daa2c27685129afaa0ed920b691539863aa02884bdfc70";
+const BEFORE_DESKTOP_ACTIONS_38623: &str =
+    "742f4e7cb6465a9d9f46aff296b48a2ad2b843fdf3d04221ac38e484a92c3643";
 
 /// 同一构建的安装收据，与 v0.1.0 使用相同的磁盘格式。
 #[derive(Deserialize, Serialize)]
@@ -48,8 +50,10 @@ impl Backup {
         storage_name.push(stem);
         let storage = parent.join(storage_name);
         let mut key = build.key();
-        if build.number == "33981" {
-            key.push_str("-sidebar");
+        match build.number {
+            "33981" => key.push_str("-sidebar"),
+            "38623" => key.push_str("-desktop-actions"),
+            _ => {}
         }
         Ok(Self::new(build, storage, &key))
     }
@@ -66,13 +70,16 @@ impl Backup {
     }
 
     fn previous_patch(&self, active: &str) -> Result<Option<Self>> {
-        if self.build.number != "33981" || active != FAST_ONLY_33981 {
+        if !matches!(
+            (self.build.number, active),
+            ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623)
+        ) {
             return Ok(None);
         }
         let backup = Self::new(self.build, self.storage.clone(), &self.build.key());
         ensure!(
             backup.read()?.patched_sha256 == active,
-            "The previous Fast patch does not match its receipt."
+            "The previous patch does not match its receipt."
         );
         Ok(Some(backup))
     }
@@ -200,14 +207,18 @@ pub(crate) fn status(app: &Path) -> Result<()> {
         verify_bundle(app, true)?;
         println!("Supported signed original.");
     } else if let Some(previous) = backup.previous_patch(&digest)? {
-        verify_expected_bundle(app, &digest, FAST_ONLY_33981, &stock)?;
+        verify_bundle(app, false)?;
         verify_expected_bundle(
             &previous.bundle,
             &build.fingerprint(&previous.bundle)?,
             &stock,
             &stock,
         )?;
-        println!("Earlier Freedom Codex Fast patch installed. Sidebar update available.");
+        if build.number == "33981" {
+            println!("Earlier Freedom Codex Fast patch installed. Sidebar update available.");
+        } else {
+            println!("Earlier Freedom Codex patch installed. Desktop actions update available.");
+        }
     } else if backup.exists()? {
         let receipt = backup.read()?;
         verify_expected_bundle(app, &digest, &receipt.patched_sha256, &stock)?;
@@ -281,7 +292,7 @@ pub(crate) fn stage(app: &Path) -> Result<()> {
     let digest = build.fingerprint(app)?;
     let previous = backup.previous_patch(&digest)?;
     let source = if let Some(previous) = &previous {
-        verify_expected_bundle(app, &digest, FAST_ONLY_33981, &stock)?;
+        verify_bundle(app, false)?;
         &previous.bundle
     } else {
         app
@@ -337,7 +348,7 @@ pub(crate) fn install(app: &Path, staged_build: Option<&str>) -> Result<()> {
             &stock,
         )?;
         // 先通过既有回退槽恢复原版。若中断，重试可从原版继续安装新补丁。
-        activate(build, app, &previous.bundle, FAST_ONLY_33981, &stock)?;
+        activate(build, app, &previous.bundle, &digest, &stock)?;
     }
     activate(build, app, &backup.bundle, &stock, &receipt.patched_sha256)?;
     println!("Installed the patch. Open {} as usual.", app.display());
@@ -613,26 +624,31 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_upgrade_resolves_the_legacy_receipt_separately() -> Result<()> {
-        let root = Builder::new().tempdir()?;
-        let backup = test_backup(&root.path().join(BUNDLE_NAME), "26.1201.41126", "33981")?;
-        let legacy = Backup::new(backup.build, backup.storage.clone(), &backup.build.key());
-        assert_ne!(backup.directory, legacy.directory);
-        assert!(backup.previous_patch(FAST_ONLY_33981).is_err());
-        fs::create_dir_all(&legacy.directory)?;
-        copy_bundle(&backup.bundle, &legacy.bundle)?;
-        let receipt = Receipt {
-            build: backup.build.key(),
-            stock_sha256: backup.build.stock_fingerprint(),
-            patched_sha256: FAST_ONLY_33981.to_owned(),
-        };
-        serde_json::to_writer(File::create(legacy.directory.join(RECEIPT_NAME))?, &receipt)?;
-        assert_eq!(
-            backup.previous_patch(FAST_ONLY_33981)?.unwrap().bundle,
-            legacy.bundle
-        );
-        assert!(backup.previous_patch(&"1".repeat(64))?.is_none());
-        assert!(backup.read().is_err());
+    fn upgrades_resolve_previous_receipts_separately() -> Result<()> {
+        for (version, number, previous_sha) in [
+            ("26.1201.41126", "33981", FAST_ONLY_33981),
+            ("26.1209.21633", "38623", BEFORE_DESKTOP_ACTIONS_38623),
+        ] {
+            let root = Builder::new().tempdir()?;
+            let backup = test_backup(&root.path().join(BUNDLE_NAME), version, number)?;
+            let legacy = Backup::new(backup.build, backup.storage.clone(), &backup.build.key());
+            assert_ne!(backup.directory, legacy.directory);
+            assert!(backup.previous_patch(previous_sha).is_err());
+            fs::create_dir_all(&legacy.directory)?;
+            copy_bundle(&backup.bundle, &legacy.bundle)?;
+            let receipt = Receipt {
+                build: backup.build.key(),
+                stock_sha256: backup.build.stock_fingerprint(),
+                patched_sha256: previous_sha.to_owned(),
+            };
+            serde_json::to_writer(File::create(legacy.directory.join(RECEIPT_NAME))?, &receipt)?;
+            assert_eq!(
+                backup.previous_patch(previous_sha)?.unwrap().bundle,
+                legacy.bundle
+            );
+            assert!(backup.previous_patch(&"1".repeat(64))?.is_none());
+            assert!(backup.read().is_err());
+        }
         Ok(())
     }
 

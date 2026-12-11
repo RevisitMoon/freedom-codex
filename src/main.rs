@@ -11,6 +11,8 @@ use clap::{Parser, Subcommand};
 mod app;
 mod asar;
 #[cfg(unix)]
+mod desktop_actions;
+#[cfg(unix)]
 mod desktop_shortcuts;
 mod fast_patch;
 #[cfg(unix)]
