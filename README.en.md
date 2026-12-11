@@ -19,11 +19,11 @@ The tool matches each patch against the official build and file fingerprints. Af
 
 ## macOS
 
-Download `freedom-codex-v0.4.4-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.5-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.4-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.4-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.5-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.5-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -40,10 +40,10 @@ To install manually, run `./freedom-codex stage`, quit Codex, and run `./freedom
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.4-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.5-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.4-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.5-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'

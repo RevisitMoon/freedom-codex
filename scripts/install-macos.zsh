@@ -49,6 +49,10 @@ require_installable_state() {
         fail "The selected App must be a supported signed original or a verified upgradable patch."
 }
 
+patch_is_current() {
+    [[ "$1" == *$'\nFreedom Codex patch installed.'* ]]
+}
+
 configure_proxy_launcher() {
     local launcher_plist="$proxy_launcher/Contents/Info.plist"
     local launcher_target launcher_identifier launcher_build launcher_executable
@@ -254,7 +258,7 @@ install_worker() {
     active_state="$("$installer" --app "$app" status)" ||
         fail "Could not verify the selected App before installation."
     print -r -- "$active_state"
-    if [[ "$active_state" == *"Freedom Codex patch installed."* ]]; then
+    if patch_is_current "$active_state"; then
         restart_patched_with_proxy
         return 0
     fi
@@ -285,7 +289,7 @@ install_worker() {
     active_state="$("$installer" --app "$app" status)" ||
         fail "Could not verify the installed patch."
     print -r -- "$active_state"
-    [[ "$active_state" == *"Freedom Codex patch installed."* ]] ||
+    patch_is_current "$active_state" ||
         fail "The post-install patch verification did not succeed."
 
     relaunch_after_install
@@ -343,7 +347,7 @@ bundle_identifier="$(plist_value CFBundleIdentifier "$app_plist")"
 active_state="$("$installer" --app "$app" status)"
 print -r -- "$active_state"
 staged_app=""
-if [[ "$active_state" == *"Freedom Codex patch installed."* ]]; then
+if patch_is_current "$active_state"; then
     if [[ -z "$proxy_launcher" ]]; then
         exit 0
     fi

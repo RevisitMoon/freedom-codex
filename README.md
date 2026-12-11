@@ -19,11 +19,11 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 ## macOS
 
-下载 `freedom-codex-v0.4.4-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.5-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.4-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.4-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.5-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.5-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -40,10 +40,10 @@ shasum -a 256 -c freedom-codex-v0.4.4-macos-arm64.tar.gz.sha256 &&
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.4-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.5-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.4-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.5-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
