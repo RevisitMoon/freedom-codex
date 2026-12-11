@@ -13,6 +13,7 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
+    desktop_shortcuts,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
     sidebar_patch,
@@ -35,7 +36,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 4] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 5] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -63,6 +64,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 4] = [
         app_sha256: "0cb47d4c712741a54cef7340ed0e46409ddcc48c627124ad71be137b7ba56afe",
         webview_sha256: Some("a62a4b75c74d4298fc44f9bf36908d543b6c8d7e6da237c34cb9ce91d6f4aef6"),
         renderer: RendererLayout::Build36969,
+    },
+    SupportedBuild {
+        version: "26.1209.21633",
+        number: "38623",
+        app_sha256: "4bfbdebd4cddf923266f7458d8b48eb450b59331fd6d5bc1d78dac10cc807a82",
+        webview_sha256: Some("38b0c25945cf61fbb6e51ba38a70c657ce45889cba1fe9d023a52f0c48cab147"),
+        renderer: RendererLayout::Build38623,
     },
 ];
 
@@ -193,9 +201,12 @@ impl PreparedPatch {
         let mut renderer_edits = renderer_replacements(renderer_archive, build.renderer)?;
         if matches!(
             build.renderer,
-            RendererLayout::Build33981 | RendererLayout::Build36969
+            RendererLayout::Build33981 | RendererLayout::Build36969 | RendererLayout::Build38623
         ) {
             sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
+        }
+        if build.renderer == RendererLayout::Build38623 {
+            desktop_shortcuts::add_replacements(renderer_archive, &mut renderer_edits)?;
         }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         let changed_resources = renderer_edits.len() + main_edits.len();

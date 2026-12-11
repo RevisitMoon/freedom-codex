@@ -10,6 +10,8 @@ use clap::{Parser, Subcommand};
 #[cfg(unix)]
 mod app;
 mod asar;
+#[cfg(unix)]
+mod desktop_shortcuts;
 mod fast_patch;
 #[cfg(unix)]
 mod installer;

@@ -178,6 +178,39 @@ impl Archive {
         Ok(bytes)
     }
 
+    /// 按顺序叠加只允许唯一匹配的 JavaScript 修改。
+    #[cfg(unix)]
+    pub(crate) fn add_javascript_edits(
+        &self,
+        path: &str,
+        edits: &[(&str, &str)],
+        replacements: &mut Vec<(String, Vec<u8>)>,
+    ) -> Result<()> {
+        let pending = replacements.iter_mut().find(|(name, _)| name == path);
+        let bytes = match &pending {
+            Some((_, bytes)) => bytes.clone(),
+            None => self.read(path)?,
+        };
+        let mut script = String::from_utf8(bytes).with_context(|| format!("Read {path}"))?;
+        for (index, (before, after)) in edits.iter().enumerate() {
+            let mut matches = script.match_indices(before);
+            let (start, _) = matches
+                .next()
+                .with_context(|| format!("Missing JavaScript edit {} in {path}", index + 1))?;
+            ensure!(
+                matches.next().is_none(),
+                "Ambiguous JavaScript edit {} in {path}",
+                index + 1
+            );
+            script.replace_range(start..start + before.len(), after);
+        }
+        match pending {
+            Some((_, bytes)) => *bytes = script.into_bytes(),
+            None => replacements.push((path.to_owned(), script.into_bytes())),
+        }
+        Ok(())
+    }
+
     /// 校验待修改资源的原始摘要，将补丁追加到新归档并返回新索引摘要。
     pub(crate) fn rewrite(
         &self,

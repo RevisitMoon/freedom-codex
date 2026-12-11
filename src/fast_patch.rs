@@ -37,7 +37,21 @@ const REQUEST_CHUNKS_36969: [u32; 10] = [
 const SETTINGS_CHUNKS_36969: [u32; 2] = [905476, 963280];
 #[cfg(unix)]
 const HOST_CHUNK_36969: u32 = 952782;
+#[cfg(unix)]
+const ACCESS_CHUNKS_38623: [u32; 8] = [
+    118736, 160267, 196000, 453616, 526419, 676662, 906517, 990328,
+];
+#[cfg(unix)]
+const REQUEST_CHUNKS_38623: [u32; 8] = [
+    17252, 246391, 315159, 455315, 456011, 488526, 802355, 837878,
+];
+#[cfg(unix)]
+const SETTINGS_CHUNKS_38623: [u32; 2] = [526419, 905476];
+#[cfg(unix)]
+const HOST_CHUNK_38623: u32 = 448563;
 const MAIN_HOST: &str = ".vite/build/app-server-host.js";
+#[cfg(unix)]
+const MAIN_HOST_38623: &str = ".vite/build/app-server-host-691-2f8ea49d22eb4c69.js";
 
 /// 官方 ASAR 中的渲染器资源布局。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,12 +62,14 @@ pub(crate) enum RendererLayout {
     Build33981,
     #[cfg(unix)]
     Build36969,
+    #[cfg(unix)]
+    Build38623,
 }
 
 impl RendererLayout {
     fn includes_queued_tier(self) -> bool {
         #[cfg(unix)]
-        if self == Self::Build36969 {
+        if matches!(self, Self::Build36969 | Self::Build38623) {
             return true;
         }
         self == Self::Build33981
@@ -111,8 +127,10 @@ impl FastRule {
                 r#""local"===t\?e\(\w+\.\$S\):e\((?P<host_store>\w+)\.bV,t\);"#,
                 r#"if\(null==(?P<state1>\w+)\|\|\("authLoading"in (?P<state2>\w+)\?"#,
                 r#"(?P<state3>\w+)\.authLoading:(?P<state4>\w+)\.isLoading\)\))return null;"#,
-                r#"let\{authMethod:(?P<account>\w+)\}=(?P<state5>\w+);return"chatgpt"===(?P<same1>\w+)\|\|"#,
-                r#""personalAccessToken"===(?P<same2>\w+)\|\|"amazonBedrock"===(?P<same3>\w+)\?(?P<same4>\w+):null)\}"#,
+                r#"let\{authMethod:(?P<account>\w+)\}=(?P<state5>\w+);return(?:"#,
+                r#""chatgpt"===(?P<same1>\w+)\|\|"personalAccessToken"===(?P<same2>\w+)\|\|"amazonBedrock"===(?P<same3>\w+)|"#,
+                r#"\(0,\w+\.E\)\((?P<checked_account>\w+),"chatgpt","personalAccessToken","amazonBedrock"\))"#,
+                r#"\?(?P<same4>\w+):null)\}"#,
             ),
         };
         Ok(RegexBuilder::new(source).unicode(false).build()?)
@@ -120,16 +138,23 @@ impl FastRule {
 
     fn is_same_account(self, captures: &Captures<'_>) -> bool {
         let account = &captures["account"];
-        if account != &captures["same1"] || account != &captures["same2"] {
-            return false;
-        }
+        let all_match = |names: &[&str]| {
+            names.iter().all(|name| {
+                captures
+                    .name(name)
+                    .is_some_and(|capture| capture.as_bytes() == account)
+            })
+        };
         match self {
-            Self::Access => account == &captures["same3"],
-            Self::Request | Self::SavedTier => true,
-            Self::QueuedTier => captures["submission"] == captures["submission_same"],
+            Self::Access => all_match(&["same1", "same2", "same3"]),
+            Self::Request | Self::SavedTier => all_match(&["same1", "same2"]),
+            Self::QueuedTier => {
+                all_match(&["same1", "same2"])
+                    && captures["submission"] == captures["submission_same"]
+            }
             Self::SpeedSettings => {
-                account == &captures["same3"]
-                    && account == &captures["same4"]
+                (all_match(&["same1", "same2", "same3"]) || all_match(&["checked_account"]))
+                    && all_match(&["same4"])
                     && captures["primary"] == captures["primary_same"]
                     && captures["secondary"] == captures["secondary_same"]
                     && ["resolve_primary", "resolve_secondary"]
@@ -234,6 +259,13 @@ pub(crate) fn renderer_replacements(
             HOST_CHUNK_36969,
             &SETTINGS_CHUNKS_36969,
         ),
+        #[cfg(unix)]
+        RendererLayout::Build38623 => (
+            &ACCESS_CHUNKS_38623,
+            &REQUEST_CHUNKS_38623,
+            HOST_CHUNK_38623,
+            &SETTINGS_CHUNKS_38623,
+        ),
     };
     let includes_queued_tier = layout.includes_queued_tier();
     let host = std::slice::from_ref(&host);
@@ -294,12 +326,17 @@ pub(crate) fn host_replacement(
     archive: &Archive,
     layout: RendererLayout,
 ) -> Result<(String, Vec<u8>)> {
+    let path = match layout {
+        #[cfg(unix)]
+        RendererLayout::Build38623 => MAIN_HOST_38623,
+        _ => MAIN_HOST,
+    };
     let rule = FastRule::SavedTier;
-    let source = archive.read(MAIN_HOST)?;
-    let mut patched = rule.replacement(&source, &rule.pattern()?, MAIN_HOST)?;
+    let source = archive.read(path)?;
+    let mut patched = rule.replacement(&source, &rule.pattern()?, path)?;
     if layout.includes_queued_tier() {
         let rule = FastRule::QueuedTier;
-        patched = rule.replacement(&patched, &rule.pattern()?, MAIN_HOST)?;
+        patched = rule.replacement(&patched, &rule.pattern()?, path)?;
     }
-    Ok((MAIN_HOST.to_owned(), patched))
+    Ok((path.to_owned(), patched))
 }

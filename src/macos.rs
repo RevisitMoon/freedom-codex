@@ -24,7 +24,6 @@ const ELECTRON: &str = "Contents/Frameworks/Codex Framework.framework";
 const SPARKLE: &str = "Contents/Frameworks/Sparkle.framework";
 const SERVICE_NAME: &str = "Codex (Service).app";
 const APERITIF_NAME: &str = "Codex (Aperitif).app";
-const APERITIF_SIGNED_BUILD: &str = "36969";
 const CLI: &str = "Contents/Resources/codex-cli/CodexCLI.app";
 const COMPUTER_USE: &str =
     "Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app";
@@ -248,7 +247,10 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
 }
 
 fn preserves_aperitif(plist: &Dictionary) -> bool {
-    plist.get("CFBundleVersion").and_then(Value::as_string) == Some(APERITIF_SIGNED_BUILD)
+    matches!(
+        plist.get("CFBundleVersion").and_then(Value::as_string),
+        Some("36969" | "38623")
+    )
 }
 
 fn staged_path(app: &Path, path: &Path) -> Result<PathBuf> {

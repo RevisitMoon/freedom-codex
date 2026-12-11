@@ -1,6 +1,6 @@
 //! 为 macOS 的未登录用户恢复本地项目分区。
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail};
 
 use crate::asar::Archive;
 
@@ -166,6 +166,84 @@ const SECTION_STATE_36969: &[(&str, &str)] = &[
     (
         r#"if(null==r||null==a||!s||a.name===s)return;let o=n=>"#,
         r#"if(null==r||null==a||!s||a.name===s)return;if(r===P.D)return void e_(e,e=>(0,p.Og)(e,t,s),R.J.sectionUpdated);let o=n=>"#,
+    ),
+    PIN_UNDO,
+    PIN_UNDO_RESTORE,
+];
+
+const SECTION_STATE_38623: &[(&str, &str)] = &[
+    LOCAL_SCOPE,
+    (
+        r#"$=(0,H.Kn)(e=>e,void 0),V=(0,d.T1)(S.u,e=>new Set)"#,
+        concat!(
+            r#"$=(0,H.Kn)(e=>e,void 0),"#,
+            r#"localSectionState=(0,H.Kn)(e=>e,void 0),"#,
+            r#"readLocalSections=e=>{const state=h.Eg.safeParse(e(localSectionState,O.D));"#,
+            r#"return state.success?state.data:{...W,sectionOrder:e($,K)??[]}},"#,
+            r#"V=(0,d.T1)(S.u,e=>new Set)"#,
+        ),
+    ),
+    (
+        r#"Z=(0,d.un)(S.u,({get:e})=>{let t=e(O.A);return null==t?"#,
+        r#"Z=(0,d.un)(S.u,({get:e})=>{if(e(O.L)===O.D)return readLocalSections(e);let t=e(O.A);return null==t?"#,
+    ),
+    (
+        r#"en=(0,d.un)(S.u,({get:e})=>{let t=e(O.W);if(null==t)return W;"#,
+        r#"en=(0,d.un)(S.u,({get:e})=>{if(e(O.L)===O.D)return readLocalSections(e);let t=e(O.W);if(null==t)return W;"#,
+    ),
+    (
+        r#"function ep(e,t,n,r,{wasPinned:i=!1,updateSidebarThreadPinned:a,threadHostId:s,onPlacementSettled:o}={}){if(null==e.get(O.W))"#,
+        concat!(
+            r#"function rejectNonlocalSectionItem(e,t){if(e.get(O.L)!==O.D)return!1;"#,
+            r#"if(!t.startsWith("codex:project:"))return!0;"#,
+            r#"const projects=(0,I.F6)(e.get,c.Q2Y.LOCAL_PROJECTS)??{},id=t.slice(14);"#,
+            r#"return !Object.hasOwn(projects,id)||null!=projects[id].chatGptBacking}"#,
+            r#"function ep(e,t,n,r,{wasPinned:i=!1,updateSidebarThreadPinned:a,threadHostId:s,onPlacementSettled:o}={}){if(rejectNonlocalSectionItem(e,n)||null==e.get(O.L))"#,
+        ),
+    ),
+    (
+        r#"l=e.get(s?O.A:O.W);if(null==l)return void a?.(!1);if(r?.kind==="#,
+        concat!(
+            r#"l=e.get(s?O.A:O.L);if(null==l)return void a?.(!1);"#,
+            r#"if(l===O.D){if(r?.kind==="move"&&rejectNonlocalSectionItem(e,r.itemKey))return void a?.(!1);"#,
+            r#"const previous=readLocalSections(e.get),next=t(previous);"#,
+            r#"if(o()(previous,next))return void a?.(!1);"#,
+            r#"const save=(from,to)=>{if(e.get(O.L)!==O.D||!o()(readLocalSections(e.get),from))return false;"#,
+            r#"e.set(localSectionState,O.D,to);return true};"#,
+            r#"const write=()=>{if(!save(previous,next))return void a?.(!1);"#,
+            r#"(0,g.SY)(e,()=>({undo:()=>{save(next,previous)},redo:()=>{save(previous,next)}}));a?.(!0)};"#,
+            r#"return null==n?write():(0,g.pA)(e,{label:n,transitionQueueKey:O.D},write).value}"#,
+            r#"if(r?.kind==="#,
+        ),
+    ),
+    (
+        r#"if(0===i.length||null==e.get(O.W))return null;let a=crypto.randomUUID()"#,
+        r#"if(n.some(t=>rejectNonlocalSectionItem(e,t))||0===i.length||null==e.get(O.L))return null;let a=crypto.randomUUID()"#,
+    ),
+    (
+        r#"a=e.get(O.A),s=e.get(R.nm),l=null==a?void 0:s[a],u=null==a?e.get($,K):l?.sectionOrder"#,
+        r#"a=e.get(O.L)===O.D?O.D:e.get(O.A),s=e.get(R.nm),l=a===O.D?readLocalSections(e.get):null==a?void 0:s[a],u=null==a?e.get($,K):l?.sectionOrder"#,
+    ),
+    (
+        r#"o()(l,t)||(0,R.Nj)(e,{...s,[a]:t})}(0,x.sN)"#,
+        r#"o()(l,t)||(a===O.D?e.set(localSectionState,O.D,t):(0,R.Nj)(e,{...s,[a]:t}))}(0,x.sN)"#,
+    ),
+    (
+        r#"qF:function(e,t,n){let r=e.get(O.W),i=e.get(_.hp),a=e.get(et)"#,
+        r#"qF:function(e,t,n){let r=e.get(O.L),i=e.get(_.hp),a=e.get(r===O.D?en:et)"#,
+    ),
+    (
+        r#"if(null==r||null==a||!s||a.name===s)return null;let o=n=>"#,
+        r#"if(null==r||null==a||!s||a.name===s)return null;if(r===O.D)return ev(e,e=>(0,h.Og)(e,t,s),N.J.sectionUpdated)??null;let o=n=>"#,
+    ),
+    (
+        "sO:ei,tS:eg,uW:ea,uu:et,w7:eo,yY:el",
+        "sO:ei,tS:eg,uW:ea,uu:et,w7:eo,x_:rejectNonlocalSectionItem,yY:el",
+    ),
+    // The sidebar now computes section visibility in the shared layout module.
+    (
+        "r=n?t(N.W):null,i=null==r?void 0:n?.hiddenCustomByAccount",
+        "r=n?t(N.L):null,i=null==r?void 0:n?.hiddenCustomByAccount",
     ),
     PIN_UNDO,
     PIN_UNDO_RESTORE,
@@ -350,6 +428,84 @@ const MENU_EDITS_36969: &[(&str, &[JavaScriptEdit])] = &[
     ),
 ];
 
+const MENU_EDITS_38623: &[(&str, &[JavaScriptEdit])] = &[
+    (
+        "316911.5e4f684c01.js",
+        &[(
+            "e.get(p.W),_=()=>null!=m&&e.get(p.W)===m&&e.get(f.QV)",
+            "e.get(p.L),_=()=>null!=m&&e.get(p.L)===m&&!(0,f.x_)(e,r)&&e.get(f.QV)",
+        )],
+    ),
+    (
+        "514917.aa0116348a.js",
+        &[(
+            "e.get(h.W),v=()=>null!=f&&e.get(h.W)===f&&e.get(p.QV)",
+            "e.get(h.L),v=()=>null!=f&&e.get(h.L)===f&&!(0,p.x_)(e,r)&&e.get(p.QV)",
+        )],
+    ),
+    (
+        "534700.82a27650fb.js",
+        &[(
+            "e.get(m.W),x=()=>null!=g&&e.get(m.W)===g&&e.get(h.QV)",
+            "e.get(m.L),x=()=>null!=g&&e.get(m.L)===g&&!(0,h.x_)(e,o)&&e.get(h.QV)",
+        )],
+    ),
+    (
+        "802355.6376244ce2.js",
+        &[(
+            "e.get(h.W),w=()=>null!=m&&e.get(h.W)===m&&e.get(p.QV)",
+            "e.get(h.L),w=()=>null!=m&&e.get(h.L)===m&&!(0,p.x_)(e,r)&&e.get(p.QV)",
+        )],
+    ),
+    (
+        "832892.4a1e44060a.js",
+        &[
+            (
+                "I.get(m.W);if(null==t||null!=C&&!await C()||I.get(m.W)",
+                "I.get(m.L);if(null==t||x.some(e=>(0,f.x_)(I,e))||null!=C&&!await C()||I.get(m.L)",
+            ),
+            (
+                "if(null==e.get(m.W))return[];let c=s??e.get(f.QV),u=Array.isArray(t)?t:[t],h=",
+                "if(null==e.get(m.L))return[];let c=s??e.get(f.QV),u=Array.isArray(t)?t:[t];if(u.some(t=>(0,f.x_)(e,t)))return[];let h=",
+            ),
+        ],
+    ),
+    (
+        "874977.c45f07b0d1.js",
+        &[
+            (
+                "e.get(p.W),v=()=>null!=f&&e.get(p.W)===f&&e.get(g.QV)",
+                "e.get(p.L),v=()=>null!=f&&e.get(p.L)===f&&!(0,g.x_)(e,a)&&e.get(g.QV)",
+            ),
+            (
+                "k.get(g.W);if(null==t||null!=I&&!await I()||k.get(g.W)",
+                "k.get(g.L);if(null==t||P.some(e=>(0,h.x_)(k,e))||null!=I&&!await I()||k.get(g.L)",
+            ),
+            (
+                "if(null==e.get(g.W))return[];let d=s??e.get(h.QV),u=Array.isArray(t)?t:[t],p=",
+                "if(null==e.get(g.L))return[];let d=s??e.get(h.QV),u=Array.isArray(t)?t:[t];if(u.some(t=>(0,h.x_)(e,t)))return[];let p=",
+            ),
+        ],
+    ),
+    (
+        "925098.35be929f0b.js",
+        &[
+            (
+                "en=(0,l.Ul)(v.W),ea=(0,l.Ul)",
+                "en=(0,l.Ul)(v.L),ea=(0,l.Ul)",
+            ),
+            (
+                "let T=t;b[3]!==I",
+                "let T=null==(0,c.Ul)(gJ.W)?null:t;b[3]!==I",
+            ),
+            (
+                "m=(0,r.jsx)(pU,{newChatMessage:T",
+                "m=null==T?null:(0,r.jsx)(pU,{newChatMessage:T",
+            ),
+        ],
+    ),
+];
+
 /// Apply the sidebar edits after Fast so shared chunks are rewritten only once.
 pub(crate) fn add_replacements(
     archive: &Archive,
@@ -367,33 +523,16 @@ pub(crate) fn add_replacements(
             SECTION_STATE_36969,
             MENU_EDITS_36969,
         ),
+        "38623" => (
+            "448563.36528c8104.js",
+            SECTION_STATE_38623,
+            MENU_EDITS_38623,
+        ),
         _ => bail!("Unsupported sidebar build {build_number}"),
     };
     for (file, edits) in std::iter::once((sidebar, state)).chain(menus.iter().copied()) {
         let path = format!("webview/assets/async/{file}");
-        if let Some((_, bytes)) = replacements.iter_mut().find(|(name, _)| name == &path) {
-            *bytes = patch_chunk(bytes, &path, edits)?;
-        } else {
-            let bytes = archive.read(&path)?;
-            replacements.push((path.clone(), patch_chunk(&bytes, &path, edits)?));
-        }
+        archive.add_javascript_edits(&path, edits, replacements)?;
     }
     Ok(())
-}
-
-fn patch_chunk(bytes: &[u8], path: &str, edits: &[(&str, &str)]) -> Result<Vec<u8>> {
-    let mut script = String::from_utf8(bytes.to_vec()).with_context(|| format!("Read {path}"))?;
-    for (index, (before, after)) in edits.iter().enumerate() {
-        let mut matches = script.match_indices(before);
-        let (start, _) = matches
-            .next()
-            .with_context(|| format!("Missing sidebar edit {} in {path}", index + 1))?;
-        ensure!(
-            matches.next().is_none(),
-            "Ambiguous sidebar edit {} in {path}",
-            index + 1
-        );
-        script.replace_range(start..start + before.len(), after);
-    }
-    Ok(script.into_bytes())
 }

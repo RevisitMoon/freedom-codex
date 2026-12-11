@@ -2,12 +2,13 @@
 
 简体中文 · [English](README.en.md)
 
-Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
+Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。构建 `38623` 还恢复 Spotlight 搜索和选区截图快捷键。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
 ## 支持的版本
 
 | 发布日期（UTC+8） | 平台 | 「关于」页版本 | 官方构建 | 支持的操作 |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | macOS（Apple Silicon） | `26.1209.21633` | `38623` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-09 | macOS（Apple Silicon） | `26.1204.51411` | `36969` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-05 | macOS（Apple Silicon） | `26.1201.41126` | `33981` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-03 | macOS（Apple Silicon） | `26.1123.101703` | `33106` | 检查、生成副本、暂存、安装、回退 |
@@ -18,11 +19,11 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 ## macOS
 
-下载 `freedom-codex-v0.4.2-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.3-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.2-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.2-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.3-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.3-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -39,10 +40,10 @@ shasum -a 256 -c freedom-codex-v0.4.2-macos-arm64.tar.gz.sha256 &&
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.2-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.3-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.2-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.3-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
@@ -68,14 +69,21 @@ $patcher = '.\freedom-codex\freedom-codex.exe'
 
 ## 本地项目分区
 
-适用于 macOS 构建 `33981` 和 `36969`。打开侧边栏本地项目旁的菜单，选择 **分区（Section） → 新建分区（New section…）**，例如创建一个 `OPS` 分区。其他项目可以通过同一菜单加入 `OPS`。每个项目继续使用自己的目录，聊天继续归在对应项目下。
+适用于 macOS 构建 `33981`、`36969` 和 `38623`。打开侧边栏本地项目旁的菜单，从 **分区（Section）** 或 **移至分区（Move to section）** 中选择 **新建分区（New section…）**，例如创建一个 `OPS` 分区。其他项目可以通过同一菜单加入 `OPS`。每个项目继续使用自己的目录，聊天继续归在对应项目下。
 
 Codex 原版从登录账号读取自定义分区，并用同一个账号判断是否显示分区菜单。[sidebar_patch.rs](src/sidebar_patch.rs) 修改 `webview.asar` 中的分区菜单、项目放置和分区状态。使用自定义供应商时，分区保存在桌面端独立的本地设置中，只接收本机目录项目。
+
+## macOS 本地快捷键
+
+在构建 `38623` 的 **设置 → 键盘快捷键** 中可找到 Spotlight 搜索、将选区截图附到当前聊天、将选区截图附到新聊天。默认快捷键依次为 `⌥K`、`⌃⇧4` 和 `⌃⌥⇧4`。截图进入草稿，由你发送。系统按原有流程处理屏幕录制权限，应用会检查当前聊天能否接收图片。
+
+[desktop_shortcuts.rs](src/desktop_shortcuts.rs) 为已能在本机使用 Codex 的 API Key 用户和无需登录的本地配置启用这些入口，沿用原生快捷键和执行路径。Codex Cloud、手机远控和连接器依赖各自的服务端授权。 [官方功能可用性](https://learn.chatgpt.com/docs/pricing#feature-availability)
 
 ## 实现与验证
 
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
+- macOS 构建 `38623` 共更新 26 个 JavaScript 资源，覆盖速度校验、排队消息档位、分区和本地快捷键。分区沿用先前的存储键。隔离测试从原生菜单切入 Fast，模拟接口收到了 `service_tier: "priority"`。另验证了分区跨重启保留、各项目的工作目录独立，以及三个快捷键设置项可见。构建保留并验证 `Codex (Aperitif)` 助手的官方签名。
 - macOS 构建 `36969` 的速度和分区补丁共更新 27 个 JavaScript 资源，分区沿用 `33981` 的本地存储键。隔离测试验证了配置 Fast 后请求携带 `service_tier: "priority"`、分区在重启后保留、分区内的项目使用各自的目录，以及回退后恢复官方指纹和签名。打包时保留并校验 `Codex (Aperitif)` 助手的官方签名。浏览器连接需要在正式安装后验证。
 - macOS 构建 `33981` 重新打包了 `webview.asar` 中的速度菜单和请求模块。补丁使用该构建专用的资源列表，并调整设置项可见性与队列恢复时的档位读取。模型目录继续决定菜单中的速度选项。
 - 构建 `33981` 的 Fast 和分区补丁共更新 23 个 JavaScript 资源。隔离桌面实例中新建 `OPS` 分区并加入两个本地项目后，重启仍能读回分区和两个项目，各自保留原工作目录。GPT‑6.2 Astra 向本地模拟 Responses 接口发送了 `priority`，并显示了回复。v0.4.0 首次适配该构建时，正式 App 通过代理启动器重开后已观察到 Electron 子进程的代理双向流量。
