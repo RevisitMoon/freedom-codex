@@ -43,9 +43,9 @@ require_stage() {
 
 require_installable_state() {
     local state="$1"
-    [[ "$state" == *"Supported signed original."* ||
-       "$state" == *"Earlier Freedom Codex Fast patch installed. Sidebar update available."* ||
-       "$state" == *"Earlier Freedom Codex patch installed. Desktop actions update available."* ]] ||
+    [[ "$state" == *$'\nSupported signed original.'* ||
+       "$state" == *$'\nEarlier Freedom Codex Fast patch installed. Sidebar update available.'* ||
+       "$state" == *$'\nEarlier Freedom Codex patch installed. Desktop update available.'* ]] ||
         fail "The selected App must be a supported signed original or a verified upgradable patch."
 }
 

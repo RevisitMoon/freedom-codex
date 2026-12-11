@@ -13,7 +13,13 @@ mod asar;
 #[cfg(unix)]
 mod desktop_actions;
 #[cfg(unix)]
+mod desktop_activity;
+#[cfg(unix)]
+mod desktop_mini;
+#[cfg(unix)]
 mod desktop_shortcuts;
+#[cfg(unix)]
+mod desktop_windows;
 mod fast_patch;
 #[cfg(unix)]
 mod installer;

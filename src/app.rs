@@ -13,7 +13,7 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
-    desktop_actions, desktop_shortcuts,
+    desktop_actions, desktop_activity, desktop_mini, desktop_shortcuts, desktop_windows,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
     sidebar_patch,
@@ -205,11 +205,15 @@ impl PreparedPatch {
         ) {
             sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
         }
+        let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         if build.renderer == RendererLayout::Build38623 {
             desktop_actions::add_replacements(renderer_archive, &mut renderer_edits)?;
             desktop_shortcuts::add_replacements(renderer_archive, &mut renderer_edits)?;
+            desktop_windows::add_renderer_replacements(renderer_archive, &mut renderer_edits)?;
+            desktop_windows::add_main_replacements(&main, &mut main_edits)?;
+            desktop_activity::add_replacements(renderer_archive, &mut renderer_edits)?;
+            desktop_mini::add_replacements(renderer_archive, &mut renderer_edits)?;
         }
-        let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);
         if let Some(webview) = &webview {

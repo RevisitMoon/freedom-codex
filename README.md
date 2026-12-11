@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md)
 
-Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。构建 `38623` 还恢复 Spotlight、选区截图、Appshots 和本地聊天独立窗口。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
+Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。构建 `38623` 还恢复 Spotlight、选区截图、Appshots、多窗口、活动视图和 Mini 按需显示。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
 ## 支持的版本
 
@@ -19,16 +19,16 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 ## macOS
 
-下载 `freedom-codex-v0.4.5-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.6-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.5-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.5-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.6-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.6-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
 
-安装脚本先暂存并校验补丁，再由独立的 launchd 任务退出 `/Applications/ChatGPT.app`、安装并重启。已安装 v0.4.0 的构建 `33981` 或 v0.4.3 的构建 `38623` 可以用同一命令升级，脚本用已保存的官方原版生成新补丁。终端会打印日志目录，其中 `result` 记录任务的退出码和最后阶段，`0 complete` 表示成功。如果使用支持 `--check` 和 `--no-alert` 的 AnyProxy Codex 启动器（构建号 3 或更高），可在同一次安装中走该启动器重开桌面端。
+安装脚本先暂存并校验补丁，再由独立的 launchd 任务退出 `/Applications/ChatGPT.app`、安装并重启。已安装 v0.4.0 的构建 `33981`，或已安装 v0.4.3 至 v0.4.5 补丁的构建 `38623`，可以用同一命令从已保存的官方原版升级。终端会打印日志目录，其中 `result` 记录任务的退出码和最后阶段，`0 complete` 表示成功。如果使用支持 `--check` 和 `--no-alert` 的 AnyProxy Codex 启动器（构建号 3 或更高），可在同一次安装中走该启动器重开桌面端。
 
 ```bash
 /bin/zsh ./install-macos.zsh ./freedom-codex --wait-for-exit --launcher "/代理启动器/ChatGPT Codex 代理启动.app"
@@ -40,10 +40,10 @@ shasum -a 256 -c freedom-codex-v0.4.5-macos-arm64.tar.gz.sha256 &&
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.5-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.6-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.5-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.6-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
@@ -79,13 +79,20 @@ Codex 原版从登录账号读取自定义分区，并用同一个账号判断�
 
 [desktop_shortcuts.rs](src/desktop_shortcuts.rs) 为已能在本机使用 Codex 的 API Key 用户和无需登录的本地配置启用这些入口，沿用原生快捷键和执行路径。Codex Cloud、手机远控和连接器依赖各自的服务端授权。 [官方功能可用性](https://learn.chatgpt.com/docs/pricing#feature-availability)
 
-构建 `38623` 的聊天标题菜单提供 **在新窗口打开（Open in new window）**，继续使用现有聊天。**设置 → Appshots** 提供前台窗口截取的快捷键和目的地设置，默认按两侧的 Command 键。系统会按正常流程申请屏幕录制和辅助功能权限，托管工作区的 Appshots 策略仍然生效。 [Appshots 文档](https://learn.chatgpt.com/docs/appshots)
+**设置 → Appshots** 提供前台窗口截取的快捷键和目的地设置，默认同时按下两侧的 Command 键。系统会按正常流程申请屏幕录制和辅助功能权限，托管工作区的 Appshots 策略仍然生效。 [Appshots 文档](https://learn.chatgpt.com/docs/appshots)
+
+构建 `38623` 中以下入口原本各自受发布开关控制。补丁为已获准在本机使用 Codex 的 API Key 用户和免登录配置恢复入口，复用原生操作。
+
+- **多窗口**。通过 macOS **文件 → 新建窗口**打开空白首页。打开现有本地聊天可用标题菜单、侧栏 `⌘` 点击或命令面板的 **在新窗口打开**。 [窗口补丁](src/desktop_windows.rs)
+- **活动**。通过侧栏铃铛进入活动视图，查看未读、运行中或等待回应的本机聊天。 [活动补丁](src/desktop_activity.rs)
+- **Mini 按需显示**。在 **设置 → Mini & Pets → 可见性** 选择 **按需显示**，用 **唤醒 Mini** 或已设置的快捷键唤出，点击浮窗外收起。 [Mini 补丁](src/desktop_mini.rs)
 
 ## 实现与验证
 
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
-- macOS 构建 `38623` 共更新 26 个 JavaScript 资源，覆盖速度校验、排队消息档位、分区、本地快捷键、Appshots 和聊天独立窗口。分区沿用先前的存储键。隔离测试从原生菜单切入 Fast，模拟接口收到了 `service_tier: "priority"`。另验证了分区跨重启保留、各项目的工作目录独立，以及三个快捷键设置项可见。独立窗口实测打开了同一聊天。Appshots 设置可见，策略测试确认管理员禁用时仍会关闭入口。实际截取需在系统授权后验证。构建保留并验证 `Codex (Aperitif)` 助手的官方签名。
+- v0.4.6 的 macOS 构建 `38623` 补丁共更新 34 个 JavaScript 资源。隔离桌面实测验证了文件菜单打开空白首页、侧栏和命令面板在独立窗口打开同一聊天、活动视图显示正在运行的聊天，以及 Mini 按需显示设置跨重启保留。模拟接口仍收到 Fast 请求的 `service_tier: "priority"`。同构建升级及恢复官方签名通过隔离验证。
+- macOS 构建 `38623` 的分区沿用先前的存储键。隔离测试从原生菜单切入 Fast，模拟接口收到了 `service_tier: "priority"`。另验证了分区跨重启保留、各项目的工作目录独立，以及三个快捷键设置项可见。Appshots 设置可见，策略测试确认管理员禁用时仍会关闭入口。实际截取需在系统授权后验证。构建保留并验证 `Codex (Aperitif)` 助手的官方签名。
 - macOS 构建 `36969` 的速度和分区补丁共更新 27 个 JavaScript 资源，分区沿用 `33981` 的本地存储键。隔离测试验证了配置 Fast 后请求携带 `service_tier: "priority"`、分区在重启后保留、分区内的项目使用各自的目录，以及回退后恢复官方指纹和签名。打包时保留并校验 `Codex (Aperitif)` 助手的官方签名。浏览器连接需要在正式安装后验证。
 - macOS 构建 `33981` 重新打包了 `webview.asar` 中的速度菜单和请求模块。补丁使用该构建专用的资源列表，并调整设置项可见性与队列恢复时的档位读取。模型目录继续决定菜单中的速度选项。
 - 构建 `33981` 的 Fast 和分区补丁共更新 23 个 JavaScript 资源。隔离桌面实例中新建 `OPS` 分区并加入两个本地项目后，重启仍能读回分区和两个项目，各自保留原工作目录。GPT‑6.2 Astra 向本地模拟 Responses 接口发送了 `priority`，并显示了回复。v0.4.0 首次适配该构建时，正式 App 通过代理启动器重开后已观察到 Electron 子进程的代理双向流量。

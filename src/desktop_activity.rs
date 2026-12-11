@@ -1,0 +1,330 @@
+//! 恢复 macOS 本地 Codex 的原生活动侧栏。
+
+use anyhow::Result;
+
+use crate::asar::Archive;
+
+const LAYOUT: &str = "webview/assets/async/448563.36528c8104.js";
+const SIDEBAR: &str = "webview/assets/async/925098.35be929f0b.js";
+
+const LAYOUT_EDITS: &[(&str, &str)] = &[
+    (
+        r#"v=n("kv7R"),y=n("pasN"),I=n("jcQS"),E=n("OMIV"),A=n("khOd");let T="#,
+        concat!(
+            r#"v=n("kv7R"),y=n("pasN"),I=n("jcQS"),E=n("OMIV"),A=n("khOd"),"#,
+            r#"activityAuth=n("SPnB"),activityHosts=n("Biv6"),activityPlatform=n("XYHU");"#,
+            r#"let localActivityFallback=(0,r.un)(p.u,({get})=>{"#,
+            r#"if(get(E.JW,"4039078146")||get(y.lP)!=="codex"||"#,
+            r#"get(activityPlatform.IU)!=="macOS"||get(s.VJ).status!=="allowed")return false;"#,
+            r#"const {authLoading,authMethod,requiresAuth}=get(activityAuth.PO);"#,
+            r#"return !authLoading&&(authMethod==="apikey"||authMethod==null&&requiresAuth===false)});"#,
+            r#"function isPrivateLocalActivityThread(get,{hostId,conversationId}){"#,
+            r#"return hostId==="local"&&conversationId!=null&&"#,
+            r#"get(activityHosts.Vn,{hostId,threadId:conversationId})!=="shared"}let T="#,
+        ),
+    ),
+    (
+        r#"("allowed"===C||"loading"===C)&&t(E.JW,"4039078146")&&("work"!==r||"#,
+        concat!(
+            r#"("allowed"===C||"loading"===C)&&"#,
+            r#"(t(E.JW,"4039078146")||("codex"===r&&t(localActivityFallback)))&&("work"!==r||"#,
+        ),
+    ),
+    (
+        r#"n.d(t,{},{Jy:T,KP:C,MF:b,uH:S,zT:w})"#,
+        r#"n.d(t,{},{Jy:T,KP:C,MF:b,uH:S,zT:w,localActivityFallback,isPrivateLocalActivityThread})"#,
+    ),
+];
+
+macro_rules! activity_edits {
+    (
+        loader = $loader:literal, rollout = $rollout:literal,
+        computed = $computed:literal, scope = $scope:literal, storage = $storage:literal,
+        scheduled = $scheduled:literal, priority = $priority:literal,
+        stock = $stock:literal, pinned = $pinned:literal,
+        rows = $rows:literal, row_source = $row_source:literal,
+        cloud = $cloud:literal, cloud_policy = $cloud_policy:literal,
+        included = $included:literal, included_mode = $included_mode:literal,
+        unread = $unread:literal, unread_get = $unread_get:literal,
+        unread_source = $unread_source:literal, unread_activity = $unread_activity:literal,
+        activity = $activity:literal, page_mode = $page_mode:literal
+    ) => {
+        &[
+            (
+                concat!(
+                    $loader,
+                    r#"("Nwp9");let "#,
+                    $priority,
+                    "=(0,",
+                    $storage,
+                    r#".m3)("sidebar-priority-show-priority-v1""#,
+                ),
+                concat!(
+                    $loader,
+                    r#"("Nwp9"),activityLayout="#,
+                    $loader,
+                    r#"("d1ji");let "#,
+                    $priority,
+                    "=(0,",
+                    $storage,
+                    r#".m3)("sidebar-priority-show-priority-v1""#,
+                ),
+            ),
+            (
+                concat!(
+                    ".JW,",
+                    r#""4039078146")&&"denied"!==e("#,
+                    $rollout,
+                    r#".EB).status);"#,
+                    $loader,
+                    ".d(t,{},{Li:",
+                    $scheduled,
+                    ",Q8:",
+                    $priority,
+                    ",aY:function(){return(0,",
+                    $computed,
+                    ".Ul)(",
+                    $stock,
+                    r#")?"header_icon":"off"},cw:"#,
+                    $stock,
+                    ",kn:",
+                    $pinned,
+                    "})",
+                ),
+                concat!(
+                    ".JW,",
+                    r#""4039078146")&&"denied"!==e("#,
+                    $rollout,
+                    r#".EB).status);"#,
+                    "let activityShortcut=(0,",
+                    $computed,
+                    ".un)(",
+                    $scope,
+                    ".u,({get})=>get(",
+                    $stock,
+                    ")||get(activityLayout.localActivityFallback));",
+                    $loader,
+                    ".d(t,{},{Li:",
+                    $scheduled,
+                    ",Q8:",
+                    $priority,
+                    ",aY:function(mode){const stock=(0,",
+                    $computed,
+                    ".Ul)(",
+                    $stock,
+                    ");const local=(0,",
+                    $computed,
+                    ".Ul)(activityLayout.localActivityFallback);",
+                    r#"return stock||mode==="codex"&&local?"header_icon":"off"},"#,
+                    "cw:activityShortcut,kn:",
+                    $pinned,
+                    ",localActivityFallback:activityLayout.localActivityFallback,",
+                    "isPrivateLocalActivityThread:activityLayout.isPrivateLocalActivityThread})",
+                ),
+            ),
+            (
+                concat!(
+                    "let ",
+                    $rows,
+                    "=e(",
+                    $row_source,
+                    "),",
+                    $cloud,
+                    "=e(",
+                    $cloud_policy,
+                    r#".zq,t);if("codex"===t&&!"#,
+                    $cloud,
+                    ")return ",
+                    $rows,
+                    ";",
+                ),
+                concat!(
+                    "let ",
+                    $rows,
+                    "=e(",
+                    $row_source,
+                    ");",
+                    r#"if(t==="codex"&&e("#,
+                    $activity,
+                    ".localActivityFallback))return ",
+                    $rows,
+                    r#".filter(({item})=>item.kind==="task"&&"#,
+                    $activity,
+                    ".isPrivateLocalActivityThread(e,item.threadEntry));",
+                    "let ",
+                    $cloud,
+                    "=e(",
+                    $cloud_policy,
+                    r#".zq,t);if("codex"===t&&!"#,
+                    $cloud,
+                    ")return ",
+                    $rows,
+                    ";",
+                ),
+            ),
+            (
+                concat!(
+                    "function ",
+                    $included,
+                    "(e,t,",
+                    $included_mode,
+                    r#"){return"task"===t.kind?"#,
+                ),
+                concat!(
+                    "function ",
+                    $included,
+                    "(e,t,",
+                    $included_mode,
+                    "){if(",
+                    $included_mode,
+                    r#"==="codex"&&e("#,
+                    $activity,
+                    ".localActivityFallback))",
+                    r#"return t.kind==="task"&&"#,
+                    $activity,
+                    ".isPrivateLocalActivityThread(e,t.threadEntry);",
+                    r#"return"task"===t.kind?"#,
+                ),
+            ),
+            (
+                concat!(
+                    "let ",
+                    $unread,
+                    "=",
+                    $unread_get,
+                    "(",
+                    $unread_source,
+                    ".kQ);return e.hostIds.flatMap(e=>{let t=",
+                    $unread,
+                    "?.[e];",
+                ),
+                concat!(
+                    "let ",
+                    $unread,
+                    "=",
+                    $unread_get,
+                    "(",
+                    $unread_source,
+                    ".kQ),",
+                    r#"localOnly=t==="codex"&&"#,
+                    $unread_get,
+                    "(",
+                    $unread_activity,
+                    ".localActivityFallback);",
+                    "return e.hostIds.flatMap(e=>{let t=",
+                    $unread,
+                    "?.[e];",
+                    r#"if(localOnly){if(e!=="local")return[];"#,
+                    "t=t?.filter(conversationId=>",
+                    $unread_activity,
+                    ".isPrivateLocalActivityThread(",
+                    $unread_get,
+                    ",{hostId:e,conversationId}));}",
+                ),
+            ),
+            (
+                concat!("if(!t(", $cloud_policy, ".zq,e))return!1;"),
+                concat!(
+                    r#"if(e==="codex"&&t("#,
+                    $activity,
+                    ".localActivityFallback)||!t(",
+                    $cloud_policy,
+                    ".zq,e))return!1;",
+                ),
+            ),
+            (
+                concat!("}(e,t),e.get(", $cloud_policy, ".zq,t)){if("),
+                concat!(
+                    r#"}(e,t),!(t==="codex"&&e.get("#,
+                    $activity,
+                    ".localActivityFallback))&&",
+                    "e.get(",
+                    $cloud_policy,
+                    ".zq,t)){if(",
+                ),
+            ),
+            (
+                concat!("if(!e.get(", $cloud_policy, ".zq,t)||", $page_mode),
+                concat!(
+                    r#"if(t==="codex"&&e.get("#,
+                    $activity,
+                    ".localActivityFallback)||",
+                    "!e.get(",
+                    $cloud_policy,
+                    ".zq,t)||",
+                    $page_mode,
+                ),
+            ),
+        ]
+    };
+}
+
+/// 沿用原版侧栏布局、快捷键与线程访问判定。
+pub(crate) fn add_replacements(
+    archive: &Archive,
+    replacements: &mut Vec<(String, Vec<u8>)>,
+) -> Result<()> {
+    archive.add_javascript_edits(LAYOUT, LAYOUT_EDITS, replacements)?;
+    archive.add_javascript_edits(
+        SIDEBAR,
+        &[(r#"tf=(0,oh.aY)(),tm="#, r#"tf=(0,oh.aY)(tc),tm="#)],
+        replacements,
+    )?;
+    for (path, edits) in [
+        (
+            "webview/assets/async/443093.4eee0de44a.js",
+            activity_edits!(
+                loader = "r",
+                rollout = "a",
+                computed = "n",
+                scope = "i",
+                storage = "o",
+                scheduled = "c",
+                priority = "s",
+                stock = "u",
+                pinned = "d",
+                rows = "r",
+                row_source = "ex",
+                cloud = "n",
+                cloud_policy = "ef",
+                included = "ts",
+                included_mode = "r",
+                unread = "n",
+                unread_get = "r",
+                unread_source = "a",
+                unread_activity = "h",
+                activity = "ea",
+                page_mode = "n<=l"
+            ),
+        ),
+        (
+            "webview/assets/async/944155.62daa825d9.js",
+            activity_edits!(
+                loader = "n",
+                rollout = "i",
+                computed = "r",
+                scope = "a",
+                storage = "s",
+                scheduled = "u",
+                priority = "o",
+                stock = "c",
+                pinned = "d",
+                rows = "n",
+                row_source = "e_",
+                cloud = "r",
+                cloud_policy = "eh",
+                included = "to",
+                included_mode = "n",
+                unread = "r",
+                unread_get = "n",
+                unread_source = "i",
+                unread_activity = "f",
+                activity = "ei",
+                page_mode = "r<=l"
+            ),
+        ),
+    ] {
+        archive.add_javascript_edits(path, edits, replacements)?;
+    }
+    Ok(())
+}

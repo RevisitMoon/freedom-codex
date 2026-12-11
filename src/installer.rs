@@ -25,6 +25,8 @@ const RECEIPT_NAME: &str = "receipt.json";
 const FAST_ONLY_33981: &str = "26aac12fb212a02f16daa2c27685129afaa0ed920b691539863aa02884bdfc70";
 const BEFORE_DESKTOP_ACTIONS_38623: &str =
     "742f4e7cb6465a9d9f46aff296b48a2ad2b843fdf3d04221ac38e484a92c3643";
+const DESKTOP_ACTIONS_38623: &str =
+    "0f10c47dd1f240bac23c5b77ddf6c81f12b2fe31907a2acb4fa15f7c0dd61a7b";
 
 /// 同一构建的安装收据，与 v0.1.0 使用相同的磁盘格式。
 #[derive(Deserialize, Serialize)]
@@ -52,7 +54,7 @@ impl Backup {
         let mut key = build.key();
         match build.number {
             "33981" => key.push_str("-sidebar"),
-            "38623" => key.push_str("-desktop-actions"),
+            "38623" => key.push_str("-v0.4.6"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -70,13 +72,13 @@ impl Backup {
     }
 
     fn previous_patch(&self, active: &str) -> Result<Option<Self>> {
-        if !matches!(
-            (self.build.number, active),
-            ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623)
-        ) {
-            return Ok(None);
-        }
-        let backup = Self::new(self.build, self.storage.clone(), &self.build.key());
+        let suffix = match (self.build.number, active) {
+            ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623) => "",
+            ("38623", DESKTOP_ACTIONS_38623) => "-desktop-actions",
+            _ => return Ok(None),
+        };
+        let key = self.build.key() + suffix;
+        let backup = Self::new(self.build, self.storage.clone(), &key);
         ensure!(
             backup.read()?.patched_sha256 == active,
             "The previous patch does not match its receipt."
@@ -217,7 +219,7 @@ pub(crate) fn status(app: &Path) -> Result<()> {
         if build.number == "33981" {
             println!("Earlier Freedom Codex Fast patch installed. Sidebar update available.");
         } else {
-            println!("Earlier Freedom Codex patch installed. Desktop actions update available.");
+            println!("Earlier Freedom Codex patch installed. Desktop update available.");
         }
     } else if backup.exists()? {
         let receipt = backup.read()?;
@@ -625,13 +627,20 @@ mod tests {
 
     #[test]
     fn upgrades_resolve_previous_receipts_separately() -> Result<()> {
-        for (version, number, previous_sha) in [
-            ("26.1201.41126", "33981", FAST_ONLY_33981),
-            ("26.1209.21633", "38623", BEFORE_DESKTOP_ACTIONS_38623),
+        for (version, number, suffix, previous_sha) in [
+            ("26.1201.41126", "33981", "", FAST_ONLY_33981),
+            ("26.1209.21633", "38623", "", BEFORE_DESKTOP_ACTIONS_38623),
+            (
+                "26.1209.21633",
+                "38623",
+                "-desktop-actions",
+                DESKTOP_ACTIONS_38623,
+            ),
         ] {
             let root = Builder::new().tempdir()?;
             let backup = test_backup(&root.path().join(BUNDLE_NAME), version, number)?;
-            let legacy = Backup::new(backup.build, backup.storage.clone(), &backup.build.key());
+            let key = backup.build.key() + suffix;
+            let legacy = Backup::new(backup.build, backup.storage.clone(), &key);
             assert_ne!(backup.directory, legacy.directory);
             assert!(backup.previous_patch(previous_sha).is_err());
             fs::create_dir_all(&legacy.directory)?;
