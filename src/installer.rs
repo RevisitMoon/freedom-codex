@@ -27,6 +27,8 @@ const BEFORE_DESKTOP_ACTIONS_38623: &str =
     "742f4e7cb6465a9d9f46aff296b48a2ad2b843fdf3d04221ac38e484a92c3643";
 const DESKTOP_ACTIONS_38623: &str =
     "0f10c47dd1f240bac23c5b77ddf6c81f12b2fe31907a2acb4fa15f7c0dd61a7b";
+const WINDOWS_ACTIVITY_MINI_38623: &str =
+    "3bf3d00fb8d228bd3b6a3c7722ed24fefd529b7bf1590f29e827dbb64cc34e0d";
 
 /// 同一构建的安装收据，与 v0.1.0 使用相同的磁盘格式。
 #[derive(Deserialize, Serialize)]
@@ -54,7 +56,7 @@ impl Backup {
         let mut key = build.key();
         match build.number {
             "33981" => key.push_str("-sidebar"),
-            "38623" => key.push_str("-v0.4.6"),
+            "38623" => key.push_str(concat!("-v", env!("CARGO_PKG_VERSION"))),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -75,6 +77,7 @@ impl Backup {
         let suffix = match (self.build.number, active) {
             ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623) => "",
             ("38623", DESKTOP_ACTIONS_38623) => "-desktop-actions",
+            ("38623", WINDOWS_ACTIVITY_MINI_38623) => "-v0.4.6",
             _ => return Ok(None),
         };
         let key = self.build.key() + suffix;
@@ -635,6 +638,12 @@ mod tests {
                 "38623",
                 "-desktop-actions",
                 DESKTOP_ACTIONS_38623,
+            ),
+            (
+                "26.1209.21633",
+                "38623",
+                "-v0.4.6",
+                WINDOWS_ACTIVITY_MINI_38623,
             ),
         ] {
             let root = Builder::new().tempdir()?;

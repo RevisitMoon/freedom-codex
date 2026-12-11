@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md)
 
-Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。构建 `38623` 还恢复 Spotlight、选区截图、Appshots、多窗口、活动视图和 Mini 按需显示。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
+Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。v0.4.7 为 macOS 构建 `38623` 增加两项趣味功能和五项无障碍功能的原生入口。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
 ## 支持的版本
 
@@ -17,18 +17,66 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 补丁按版本和官方文件指纹匹配。Codex 更新后，先运行 `status` 检查是否支持当前构建。
 
+## 已恢复的功能
+
+v0.4.7 新增 **7 项**，累计恢复 **17 项**。本次新增项适用于 macOS 构建 `38623`。每种原生操作计一项，同一操作的菜单和快捷键合并统计。
+
+| 功能 | 原生入口 | 适用构建 | 原版限制与修复 | 验证与前置条件 |
+| --- | --- | --- | --- | --- |
+| Fast | 设置 → 常规 → 速度 | 上表全部构建 | 原版按账号类型限制菜单和请求。补丁让自定义供应商使用原有档位校验。[速度补丁](src/fast_patch.rs) | `38623` 和 Windows 隔离测试的模拟接口收到 `service_tier: "priority"`。速度由上游决定。 |
+| Ultrafast | 设置 → 常规 → 速度 | 上表全部构建，取决于模型目录 | 沿用同一速度补丁，保留原版的模型目录检查。 | Windows 隔离测试的模拟接口收到 `service_tier: "ultrafast"`。供应商目录须为当前模型声明该档位。 |
+| 本地项目分区 | 侧栏项目菜单 → 分区 | macOS `33981`、`36969`、`38623` | 原版以登录账号读取分区状态和显示菜单。补丁为本地项目接入独立设置。[分区补丁](src/sidebar_patch.rs) | 隔离测试确认分区跨重启保存，项目保留各自的工作目录。 |
+| Spotlight 搜索 | 设置 → 键盘快捷键，默认 `⌥K` | macOS `38623` | 搜索快捷键受桌面发布开关控制。补丁在本机 Codex 可用时复用原有入口。[快捷键补丁](src/desktop_shortcuts.rs) | 隔离测试确认快捷键入口可见。 |
+| 选区截图 | 设置 → 键盘快捷键，当前聊天 `⌃⇧4`、新聊天 `⌃⌥⇧4` | macOS `38623` | 选区截图有独立发布开关。快捷键补丁沿用原生截图和草稿路径。 | 隔离测试确认两个入口可见。实际截取需系统屏幕录制权限。 |
+| Appshots | 设置 → Appshots，默认同时按两侧 Command 键 | macOS `38623` | Appshots 有独立发布开关。补丁保留工作区策略和系统权限。[Appshots 补丁](src/desktop_actions.rs) | 隔离测试确认原生设置页和目的地选项可见，并验证了工作区拒绝策略。实际前台窗口截取待验证。 |
+| 新建空白窗口 | 系统菜单 → 文件 → 新建窗口 | macOS `38623` | 文件菜单依赖桌面多窗口开关。补丁为本机发布额外菜单可用状态。[窗口补丁](src/desktop_windows.rs) | 隔离桌面实测打开空白首页。 |
+| 在新窗口打开已有聊天 | 聊天标题菜单、侧栏 `⌘` 点击、命令面板 | macOS `38623` | 原版用聊天窗口开关控制标题菜单、侧栏和命令。补丁只为本机私有聊天补充入口。 | 隔离桌面实测侧栏和命令面板打开同一个本地聊天。 |
+| 活动视图 | 侧栏铃铛 | macOS `38623` | 活动入口受发布开关控制。补丁基于本机聊天启用原生视图。[活动补丁](src/desktop_activity.rs) | 隔离桌面实测列表显示正在运行的本地聊天。 |
+| Mini 按需显示 | 设置 → Mini & Pets → 可见性 → 按需显示 | macOS `38623` | 可见性选项及浮窗模式受按需发布开关控制。补丁同步恢复设置与浮窗状态。[Mini 补丁](src/desktop_mini.rs) | 隔离测试确认选项跨重启保存、可以唤醒 Mini，且切换时能收起已显示的浮窗。点击浮窗外收起待实机验证。 |
+| 彩纸礼炮（Confetti cannon） | 设置 → 常规 → Toys | macOS `38623` | 原版 Toys 发布开关隐藏入口。补丁启用本机入口并保留默认设置。[Toys 补丁](src/desktop_toys.rs) | v0.4.7。默认关闭，手动开启后跨重启保留。隔离测试确认原生命令在开启后实际绘制彩纸。 |
+| 音频可视化 | 设置 → 常规 → Toys | macOS `38623` | 与彩纸礼炮共用 Toys 发布开关。补丁沿用原生音频服务的授权检查。 | v0.4.7。隔离测试确认默认关闭，手动开启后跨重启保留。采集系统音频需 macOS 授权，随音频变化的效果待实机验证。 |
+| 聚焦已完成的回复 | 设置 → 无障碍 → Focus completed responses | macOS `38623` | 原版无障碍发布开关控制入口。补丁为本机开放指定选项。[无障碍补丁](src/desktop_accessibility.rs) | v0.4.7。隔离测试确认开关可启用和关闭。回复完成后自动移焦仍待验证。 |
+| 高对比度 | 设置 → 无障碍 → High contrast mode | macOS `38623` | 复用无障碍补丁的本机判定，保留原版的系统、开启和关闭选项。 | v0.4.7。隔离测试从跟随系统切换为开启并保存，确认六项界面颜色值随之改变。 |
+| 阅读聚焦 | 设置 → 无障碍 → Reading focus | macOS `38623` | 复用无障碍补丁的本机判定，保留原有阅读范围和控件。 | v0.4.7。隔离测试在模拟回复中验证了逐句聚焦和段落导航控件。 |
+| 通俗语言回复 | 设置 → 无障碍 → Plain-language replies | macOS `38623` | 复用无障碍补丁的本机判定，沿用原版的新回复指令。 | v0.4.7。启用后，模拟 Responses 接口收到了原版的通俗语言指令。 |
+| 解释选中文字 | 设置 → 无障碍 → Explain selected text | macOS `38623` | 复用无障碍补丁的本机判定，沿用原版选中文本与解释请求。 | v0.4.7。隔离测试通过拖选回复文字显示解释操作，点击后才发送请求，并在原生面板显示模拟接口返回的解释。 |
+
+### 其他已核查项（19 项）
+
+| 功能 | macOS `38623` 的审计状态 | 依据或依赖 |
+| --- | --- | --- |
+| Plan 模式 | 原版已有 | 聊天输入框的 Plan 操作能切换至原生 Plan 模式。 |
+| 本地自动化 | 原版提供配置 | 使用原版的本地自动化策略和 `in_app_local_automation` 配置。 |
+| 自动整理聊天（Automatically organize chats） | 依赖原版侧栏预测服务 | 查询账号身份、自定义分区和发布状态，按匹配结果将新聊天移入分区。 |
+| 将聊天分配到本地项目 | 原版数据迁移开关 | 该开关控制项目后端的聊天归属数据，侧栏自定义分区使用独立的状态。 |
+| 工作区工具 | 依赖原版工具和运行时 | 工作区依赖工具用于本地聊天，受设置和运行时安装状态控制。 |
+| 浏览器设置 | 原版实测可见 | 内置浏览器的历史记录、扩展、下载和网站权限设置在原版隔离测试中可见。 |
+| Plan 技能 | 随包提供，实测待完成 | 由原版发布开关控制，可从输入框调用已安装的 Plan 技能。 |
+| 对话主题（Conversation topics） | 依赖原版生成服务 | 生成主题需要当前账号标识和 App Server 文本生成。 |
+| Deep Research | 随包提供，依赖工具 | 完整流程需要网页研究、任务委派与文档工具。 |
+| 内置浏览器与 Chrome | 原版与补丁版实测内置浏览器可导航 | 两版的内置浏览器均在隔离环境打开了本机测试页面。智能体操作依赖原版浏览器授权和本机组件握手。 |
+| 智能体读取浏览历史 | 依赖原版授权 | 原版的历史访问审批逻辑通过合成数据用例。实际读取的授权链路仍待端到端验证。 |
+| 计算机操作、录制回放与计算机历史 | 随包提供，依赖原版授权 | 插件受各自的可用性判定、本机组件和系统权限约束。 |
+| 语音及听写 | 依赖原版服务 | 使用原版语音或转写服务，并依赖系统麦克风权限。 |
+| 显示预测（Show predictions） | 依赖原版账号和远端配置 | 在输入框建议下一条消息，原版需要已认证账号和已启用的远端预测配置。 |
+| 上下文建议（Ambient suggestions） | 依赖独立的原版开关与服务 | 原版单独判断其发布状态与设置，使用独立于输入框预测的建议逻辑。 |
+| 新建云端页面 | 依赖原版账号 | 原生页面创建流程校验当前已认证的账号身份。 |
+| Visualize 实时模式 | 依赖插件版本和发布开关 | 普通 Visualize 随包提供，实时模式由原版发布状态选择插件变体。 |
+| Canvas、Notebook 与 Dream Memory | 原版内部构建控制 | 捆绑插件和启动器对这些能力使用内部构建判定。 |
+| Codex Cloud、手机远控与连接器 | 依赖原版服务 | 各自依赖账号、工作区和服务端授权。 |
+
 ## macOS
 
-下载 `freedom-codex-v0.4.6-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.7-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.6-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.6-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.7-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.7-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
 
-安装脚本先暂存并校验补丁，再由独立的 launchd 任务退出 `/Applications/ChatGPT.app`、安装并重启。已安装 v0.4.0 的构建 `33981`，或已安装 v0.4.3 至 v0.4.5 补丁的构建 `38623`，可以用同一命令从已保存的官方原版升级。终端会打印日志目录，其中 `result` 记录任务的退出码和最后阶段，`0 complete` 表示成功。如果使用支持 `--check` 和 `--no-alert` 的 AnyProxy Codex 启动器（构建号 3 或更高），可在同一次安装中走该启动器重开桌面端。
+安装脚本先暂存并校验补丁，再由独立的 launchd 任务退出 `/Applications/ChatGPT.app`、安装并重启。已安装 v0.4.0 的构建 `33981`，或已安装 v0.4.3 至 v0.4.6 补丁的构建 `38623`，可以用同一命令从已保存的官方原版升级。终端会打印日志目录，其中 `result` 记录任务的退出码和最后阶段，`0 complete` 表示成功。如果使用支持 `--check` 和 `--no-alert` 的 AnyProxy Codex 启动器（构建号 3 或更高），可在同一次安装中走该启动器重开桌面端。
 
 ```bash
 /bin/zsh ./install-macos.zsh ./freedom-codex --wait-for-exit --launcher "/代理启动器/ChatGPT Codex 代理启动.app"
@@ -40,10 +88,10 @@ shasum -a 256 -c freedom-codex-v0.4.6-macos-arm64.tar.gz.sha256 &&
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.6-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.7-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.6-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.7-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
@@ -91,6 +139,7 @@ Codex 原版从登录账号读取自定义分区，并用同一个账号判断�
 
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
+- v0.4.7 对 macOS 构建 `38623` 恢复 Toys 和无障碍入口，并保留本机权限和原生设置行为。隔离测试覆盖原版对照、Toys 选项重启保留、彩纸绘制和五项无障碍设置操作。同一构建通过了本地分区、原生窗口、活动视图、Mini 重启和唤醒、浏览器本机页面及 Fast 档位的回归测试。[趣味功能补丁](src/desktop_toys.rs) · [无障碍补丁](src/desktop_accessibility.rs)
 - v0.4.6 的 macOS 构建 `38623` 补丁共更新 34 个 JavaScript 资源。隔离桌面实测验证了文件菜单打开空白首页、侧栏和命令面板在独立窗口打开同一聊天、活动视图显示正在运行的聊天，以及 Mini 按需显示设置跨重启保留。模拟接口仍收到 Fast 请求的 `service_tier: "priority"`。同构建升级及恢复官方签名通过隔离验证。
 - macOS 构建 `38623` 的分区沿用先前的存储键。隔离测试从原生菜单切入 Fast，模拟接口收到了 `service_tier: "priority"`。另验证了分区跨重启保留、各项目的工作目录独立，以及三个快捷键设置项可见。Appshots 设置可见，策略测试确认管理员禁用时仍会关闭入口。实际截取需在系统授权后验证。构建保留并验证 `Codex (Aperitif)` 助手的官方签名。
 - macOS 构建 `36969` 的速度和分区补丁共更新 27 个 JavaScript 资源，分区沿用 `33981` 的本地存储键。隔离测试验证了配置 Fast 后请求携带 `service_tier: "priority"`、分区在重启后保留、分区内的项目使用各自的目录，以及回退后恢复官方指纹和签名。打包时保留并校验 `Codex (Aperitif)` 助手的官方签名。浏览器连接需要在正式安装后验证。

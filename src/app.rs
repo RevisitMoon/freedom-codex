@@ -13,7 +13,8 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
-    desktop_actions, desktop_activity, desktop_mini, desktop_shortcuts, desktop_windows,
+    desktop_accessibility, desktop_actions, desktop_activity, desktop_mini, desktop_shortcuts,
+    desktop_toys, desktop_windows,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
     sidebar_patch,
@@ -213,6 +214,8 @@ impl PreparedPatch {
             desktop_windows::add_main_replacements(&main, &mut main_edits)?;
             desktop_activity::add_replacements(renderer_archive, &mut renderer_edits)?;
             desktop_mini::add_replacements(renderer_archive, &mut renderer_edits)?;
+            desktop_toys::add_replacements(renderer_archive, &mut renderer_edits)?;
+            desktop_accessibility::add_replacements(renderer_archive, &mut renderer_edits)?;
         }
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);
