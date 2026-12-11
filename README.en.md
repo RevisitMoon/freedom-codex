@@ -8,6 +8,7 @@ Freedom Codex patches a local installation of the official Codex desktop app. It
 
 | Release date (UTC+8) | Platform | Version shown in About | Official build | Supported operations |
 | --- | --- | --- | --- | --- |
+| 2026-12-09 | macOS (Apple Silicon) | `26.1204.51411` | `36969` | Check, prepare a copy, stage, install, restore |
 | 2026-12-05 | macOS (Apple Silicon) | `26.1201.41126` | `33981` | Check, prepare a copy, stage, install, restore |
 | 2026-12-03 | macOS (Apple Silicon) | `26.1123.101703` | `33106` | Check, prepare a copy, stage, install, restore |
 | 2026-12-03 | Windows x64 | `26.1123.101703` | MSIX `26.1123.13983.0` | Check, prepare a standalone copy |
@@ -17,11 +18,11 @@ The tool matches each patch against the official build and file fingerprints. Af
 
 ## macOS
 
-Download `freedom-codex-v0.4.1-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.2-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.1-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.1-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.2-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.2-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -29,17 +30,19 @@ shasum -a 256 -c freedom-codex-v0.4.1-macos-arm64.tar.gz.sha256 &&
 The script stages and verifies the patch before a detached launchd job quits `/Applications/ChatGPT.app`, installs the patch, and reopens the app. The same command upgrades an existing v0.4.0 installation of macOS build `33981` using the saved official bundle. The script prints a log directory. The `result` file records the exit code and final phase, with `0 complete` indicating success. Pass an AnyProxy Codex launcher that supports `--check` and `--no-alert` (build 3 or newer) to reopen Codex through that launcher.
 
 ```bash
-/bin/zsh ./install-macos.zsh ./freedom-codex --launcher "/path/to/Codex Proxy Launcher.app"
+/bin/zsh ./install-macos.zsh ./freedom-codex --wait-for-exit --launcher "/path/to/Codex Proxy Launcher.app"
 ```
+
+Pass `--wait-for-exit` to choose when to quit Codex. Once `ready` in the log directory contains `waiting`, quit Codex to start installation. If Codex has already exited, the worker proceeds immediately. This option can be combined with `--launcher`.
 
 To install manually, run `./freedom-codex stage`, quit Codex, and run `./freedom-codex install`. The official app is kept on the same volume. To restore it, quit Codex and run `./freedom-codex restore`. To build a separate copy, run `./freedom-codex prepare --output /tmp/ChatGPT-Freedom.app` with an unused destination. To select another official copy, put `--app "/path/to/ChatGPT.app"` before the subcommand.
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.1-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.2-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.1-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.2-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'
@@ -65,7 +68,7 @@ Choose a tier under **Settings → General → Speed**. The menu reflects the ac
 
 ## Local project sections
 
-On macOS build `33981`, open a local project's sidebar menu and choose **Section → New section…**. For example, create an `OPS` section and add other projects from the same menu. Each project keeps its own working directory and its chats.
+On macOS builds `33981` and `36969`, open a local project's sidebar menu and choose **Section → New section…**. For example, create an `OPS` section and add other projects from the same menu. Each project keeps its own working directory and its chats.
 
 Codex normally uses the signed-in account to load custom sections and decide whether to show the menu. [sidebar_patch.rs](src/sidebar_patch.rs) modifies the menu, project placement, and section state in `webview.asar`. The desktop app saves sections for local folder projects in a dedicated on-device setting when using a custom provider.
 
@@ -73,6 +76,7 @@ Codex normally uses the signed-in account to load custom sections and decide whe
 
 The tool identifies supported builds by their official file fingerprints, patches the JavaScript for the speed menu and saved tiers, and recomputes ASAR integrity digests. On macOS it updates app metadata and applies local ad-hoc signing. On Windows it updates the embedded archive digests in the standalone copy's `ChatGPT.exe`.
 
+- The speed and section patches for macOS build `36969` update 27 JavaScript resources and reuse the local section storage key from `33981`. Isolated tests confirmed that a request sent with Fast configured included `service_tier: "priority"`, sections survived a restart, and projects in a section used their own working directories. Restoring the official bundle recovered its fingerprints and signature. The patch retains and verifies the official signature of the `Codex (Aperitif)` helper. Browser connectivity needs verification after installation.
 - macOS build `33981` repackages the speed menu and request modules in `webview.asar`. The patch uses a build-specific list of resources and updates settings visibility and the tier on resumed queued turns. The active model catalog continues to determine which speeds are shown.
 - The Fast and section patches for build `33981` update 23 JavaScript resources. In an isolated desktop instance, an `OPS` section and its two local projects survived a restart and kept their working directories. GPT‑6.2 Astra sent `priority` to a local mock Responses endpoint and displayed its reply. During the v0.4.0 rollout, an Electron helper exchanged traffic through the proxy after the installed app reopened through the proxy launcher.
 - On macOS build `33106` and Windows x64, the native Fast menu and saved tier were verified in isolated configurations. Both Sol and Astra sent `priority` to a local mock Responses endpoint, and their replies appeared in the desktop app.

@@ -26,6 +26,17 @@ const ACCESS_CHUNKS_33981: [u32; 8] = [23127, 29761, 34512, 479879, 637510, 7844
 const REQUEST_CHUNKS_33981: [u32; 5] = [264443, 313360, 325804, 456011, 993508];
 const SETTINGS_CHUNKS_33981: [u32; 2] = [637510, 905476];
 const HOST_CHUNK_33981: u32 = 710843;
+#[cfg(unix)]
+const ACCESS_CHUNKS_36969: [u32; 8] =
+    [29761, 93020, 130707, 590326, 706350, 914097, 946735, 963280];
+#[cfg(unix)]
+const REQUEST_CHUNKS_36969: [u32; 10] = [
+    143413, 247158, 266477, 402554, 456011, 497840, 521015, 586971, 846204, 985688,
+];
+#[cfg(unix)]
+const SETTINGS_CHUNKS_36969: [u32; 2] = [905476, 963280];
+#[cfg(unix)]
+const HOST_CHUNK_36969: u32 = 952782;
 const MAIN_HOST: &str = ".vite/build/app-server-host.js";
 
 /// 官方 ASAR 中的渲染器资源布局。
@@ -35,6 +46,18 @@ pub(crate) enum RendererLayout {
     Legacy,
     Build33106,
     Build33981,
+    #[cfg(unix)]
+    Build36969,
+}
+
+impl RendererLayout {
+    fn includes_queued_tier(self) -> bool {
+        #[cfg(unix)]
+        if self == Self::Build36969 {
+            return true;
+        }
+        self == Self::Build33981
+    }
 }
 
 /// 按桌面端读取 Fast 档位的入口选择对应的替换规则。
@@ -184,30 +207,35 @@ pub(crate) fn renderer_replacements(
     archive: &Archive,
     layout: RendererLayout,
 ) -> Result<Vec<(String, Vec<u8>)>> {
-    let (access, requests, host): (&[u32], &[u32], u32) = match layout {
+    let (access, requests, host, settings): (&[u32], &[u32], u32, &[u32]) = match layout {
         #[cfg(unix)]
         RendererLayout::Legacy => (
             &LEGACY_ACCESS_CHUNKS,
             &LEGACY_REQUEST_CHUNKS,
             LEGACY_HOST_CHUNK,
+            &[],
         ),
         RendererLayout::Build33106 => (
             &ACCESS_CHUNKS_33106,
             &REQUEST_CHUNKS_33106,
             HOST_CHUNK_33106,
+            &[],
         ),
         RendererLayout::Build33981 => (
             &ACCESS_CHUNKS_33981,
             &REQUEST_CHUNKS_33981,
             HOST_CHUNK_33981,
+            &SETTINGS_CHUNKS_33981,
+        ),
+        #[cfg(unix)]
+        RendererLayout::Build36969 => (
+            &ACCESS_CHUNKS_36969,
+            &REQUEST_CHUNKS_36969,
+            HOST_CHUNK_36969,
+            &SETTINGS_CHUNKS_36969,
         ),
     };
-    let includes_queued_tier = layout == RendererLayout::Build33981;
-    let settings: &[u32] = if includes_queued_tier {
-        &SETTINGS_CHUNKS_33981
-    } else {
-        &[]
-    };
+    let includes_queued_tier = layout.includes_queued_tier();
     let host = std::slice::from_ref(&host);
     let rules = [
         (FastRule::Access, access),
@@ -269,7 +297,7 @@ pub(crate) fn host_replacement(
     let rule = FastRule::SavedTier;
     let source = archive.read(MAIN_HOST)?;
     let mut patched = rule.replacement(&source, &rule.pattern()?, MAIN_HOST)?;
-    if layout == RendererLayout::Build33981 {
+    if layout.includes_queued_tier() {
         let rule = FastRule::QueuedTier;
         patched = rule.replacement(&patched, &rule.pattern()?, MAIN_HOST)?;
     }

@@ -23,6 +23,8 @@ const ASAR_ALGORITHM: &str = "SHA256";
 const ELECTRON: &str = "Contents/Frameworks/Codex Framework.framework";
 const SPARKLE: &str = "Contents/Frameworks/Sparkle.framework";
 const SERVICE_NAME: &str = "Codex (Service).app";
+const APERITIF_NAME: &str = "Codex (Aperitif).app";
+const APERITIF_SIGNED_BUILD: &str = "36969";
 const CLI: &str = "Contents/Resources/codex-cli/CodexCLI.app";
 const COMPUTER_USE: &str =
     "Contents/Resources/cua_node/lib/node_modules/@oai/sky/Codex Computer Use.app";
@@ -210,7 +212,7 @@ fn framework_integrity_offset(framework: &mut File, integrity: &ArchiveIntegrity
 
 /// 只读检查 ASAR、Mach-O 和签名，原版应用及保留的助手须由 OpenAI 签名。
 pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
-    let (_, integrity) = read_integrity(&app.join(PLIST))?;
+    let (plist, integrity) = read_integrity(&app.join(PLIST))?;
     for (resource, digest) in &integrity {
         verify_archive_header(&app.join("Contents").join(resource), digest)?;
     }
@@ -236,7 +238,17 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
     ] {
         codesign(&component, ["--verify", "--strict", OPENAI_REQUIREMENT])?;
     }
+    if preserves_aperitif(&plist) {
+        codesign(
+            &electron.join("Helpers").join(APERITIF_NAME),
+            ["--verify", "--strict", OPENAI_REQUIREMENT],
+        )?;
+    }
     Ok(())
+}
+
+fn preserves_aperitif(plist: &Dictionary) -> bool {
+    plist.get("CFBundleVersion").and_then(Value::as_string) == Some(APERITIF_SIGNED_BUILD)
 }
 
 fn staged_path(app: &Path, path: &Path) -> Result<PathBuf> {
@@ -363,7 +375,7 @@ pub(crate) fn finalize_bundle(app: &Path, changes: &[ArchiveChange<'_>]) -> Resu
     let offset = framework_integrity_offset(&mut framework, &original_integrity)?;
 
     let helpers_path = staged_path(&app, &electron.join("Helpers"))?;
-    let mut helpers = fs::read_dir(helpers_path)?
+    let mut helpers = fs::read_dir(&helpers_path)?
         .collect::<std::io::Result<Vec<_>>>()?
         .into_iter()
         .filter(|entry| entry.path().extension() == Some(OsStr::new("app")))
@@ -382,6 +394,11 @@ pub(crate) fn finalize_bundle(app: &Path, changes: &[ArchiveChange<'_>]) -> Resu
             "Electron 助手应用必须是实际目录。{}",
             helper.path().display()
         );
+    }
+    let preserve_aperitif = preserves_aperitif(&plist);
+    if preserve_aperitif {
+        let aperitif = staged_path(&app, &helpers_path.join(APERITIF_NAME))?;
+        codesign(&aperitif, ["--verify", "--strict", OPENAI_REQUIREMENT])?;
     }
     let sparkle = app.join(SPARKLE);
     let sparkle_version = staged_path(&app, &sparkle.join("Versions/Current"))?;
@@ -414,8 +431,9 @@ pub(crate) fn finalize_bundle(app: &Path, changes: &[ArchiveChange<'_>]) -> Resu
     }
     resign(&app, &sparkle, &entitlements_file, false)?;
     for helper in helpers {
-        // Service 保持发行者签名，供系统授权和原生辅助程序使用。
-        if helper.file_name() != SERVICE_NAME {
+        // 系统和浏览器工具分别识别原厂签名的 Service 与 Aperitif 进程。
+        let name = helper.file_name();
+        if name != SERVICE_NAME && !(preserve_aperitif && name == APERITIF_NAME) {
             resign(&app, &helper.path(), &entitlements_file, true)?;
         }
     }

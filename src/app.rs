@@ -35,7 +35,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 3] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 4] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -56,6 +56,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 3] = [
         app_sha256: "05840a4e07133d80d22cb1653841c1679c903090bd230d0f59f523f0be1541ce",
         webview_sha256: Some("b6a93f6112445258f41c4b1b629bf8af689b76f89d9541e104f5060d70c8a2a1"),
         renderer: RendererLayout::Build33981,
+    },
+    SupportedBuild {
+        version: "26.1204.51411",
+        number: "36969",
+        app_sha256: "0cb47d4c712741a54cef7340ed0e46409ddcc48c627124ad71be137b7ba56afe",
+        webview_sha256: Some("a62a4b75c74d4298fc44f9bf36908d543b6c8d7e6da237c34cb9ce91d6f4aef6"),
+        renderer: RendererLayout::Build36969,
     },
 ];
 
@@ -184,8 +191,11 @@ impl PreparedPatch {
             .transpose()?;
         let renderer_archive = webview.as_ref().unwrap_or(&main);
         let mut renderer_edits = renderer_replacements(renderer_archive, build.renderer)?;
-        if build.renderer == RendererLayout::Build33981 {
-            sidebar_patch::add_replacements(renderer_archive, &mut renderer_edits)?;
+        if matches!(
+            build.renderer,
+            RendererLayout::Build33981 | RendererLayout::Build36969
+        ) {
+            sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
         }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         let changed_resources = renderer_edits.len() + main_edits.len();

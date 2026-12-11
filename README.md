@@ -8,6 +8,7 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 | 发布日期（UTC+8） | 平台 | 「关于」页版本 | 官方构建 | 支持的操作 |
 | --- | --- | --- | --- | --- |
+| 2026-12-09 | macOS（Apple Silicon） | `26.1204.51411` | `36969` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-05 | macOS（Apple Silicon） | `26.1201.41126` | `33981` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-03 | macOS（Apple Silicon） | `26.1123.101703` | `33106` | 检查、生成副本、暂存、安装、回退 |
 | 2026-12-03 | Windows x64 | `26.1123.101703` | MSIX `26.1123.13983.0` | 检查、生成独立副本 |
@@ -17,11 +18,11 @@ Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 A
 
 ## macOS
 
-下载 `freedom-codex-v0.4.1-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.2-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.1-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.1-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.2-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.2-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -29,17 +30,19 @@ shasum -a 256 -c freedom-codex-v0.4.1-macos-arm64.tar.gz.sha256 &&
 安装脚本先暂存并校验补丁，再由独立的 launchd 任务退出 `/Applications/ChatGPT.app`、安装并重启。已安装 v0.4.0 的 macOS 构建 `33981` 可以用同一命令升级，脚本用已保存的官方原版生成新补丁。终端会打印日志目录，其中 `result` 记录任务的退出码和最后阶段，`0 complete` 表示成功。如果使用支持 `--check` 和 `--no-alert` 的 AnyProxy Codex 启动器（构建号 3 或更高），可在同一次安装中走该启动器重开桌面端。
 
 ```bash
-/bin/zsh ./install-macos.zsh ./freedom-codex --launcher "/代理启动器/ChatGPT Codex 代理启动.app"
+/bin/zsh ./install-macos.zsh ./freedom-codex --wait-for-exit --launcher "/代理启动器/ChatGPT Codex 代理启动.app"
 ```
+
+如需自行决定何时退出 Codex，可给安装脚本加 `--wait-for-exit`。日志目录中的 `ready` 写出 `waiting` 后，退出 Codex 即可开始安装。如果 Codex 已经退出，后台任务直接继续。该选项可与 `--launcher` 一起使用。
 
 手动安装时，先运行 `./freedom-codex stage`，再退出 Codex 并运行 `./freedom-codex install`。同一卷保留官方原版。回退时先退出 Codex，再运行 `./freedom-codex restore`。如需生成独立副本，可运行 `./freedom-codex prepare --output /tmp/ChatGPT-Freedom.app`，输出路径必须尚不存在。命令行工具可在子命令前加 `--app "/其他路径/ChatGPT.app"` 选择官方原版。
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.1-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.2-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.1-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.2-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
@@ -65,7 +68,7 @@ $patcher = '.\freedom-codex\freedom-codex.exe'
 
 ## 本地项目分区
 
-适用于 macOS 构建 `33981`。打开侧边栏本地项目旁的菜单，选择 **分区（Section） → 新建分区（New section…）**，例如创建一个 `OPS` 分区。其他项目可以通过同一菜单加入 `OPS`。每个项目继续使用自己的目录，聊天继续归在对应项目下。
+适用于 macOS 构建 `33981` 和 `36969`。打开侧边栏本地项目旁的菜单，选择 **分区（Section） → 新建分区（New section…）**，例如创建一个 `OPS` 分区。其他项目可以通过同一菜单加入 `OPS`。每个项目继续使用自己的目录，聊天继续归在对应项目下。
 
 Codex 原版从登录账号读取自定义分区，并用同一个账号判断是否显示分区菜单。[sidebar_patch.rs](src/sidebar_patch.rs) 修改 `webview.asar` 中的分区菜单、项目放置和分区状态。使用自定义供应商时，分区保存在桌面端独立的本地设置中，只接收本机目录项目。
 
@@ -73,6 +76,7 @@ Codex 原版从登录账号读取自定义分区，并用同一个账号判断�
 
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
+- macOS 构建 `36969` 的速度和分区补丁共更新 27 个 JavaScript 资源，分区沿用 `33981` 的本地存储键。隔离测试验证了配置 Fast 后请求携带 `service_tier: "priority"`、分区在重启后保留、分区内的项目使用各自的目录，以及回退后恢复官方指纹和签名。打包时保留并校验 `Codex (Aperitif)` 助手的官方签名。浏览器连接需要在正式安装后验证。
 - macOS 构建 `33981` 重新打包了 `webview.asar` 中的速度菜单和请求模块。补丁使用该构建专用的资源列表，并调整设置项可见性与队列恢复时的档位读取。模型目录继续决定菜单中的速度选项。
 - 构建 `33981` 的 Fast 和分区补丁共更新 23 个 JavaScript 资源。隔离桌面实例中新建 `OPS` 分区并加入两个本地项目后，重启仍能读回分区和两个项目，各自保留原工作目录。GPT‑6.2 Astra 向本地模拟 Responses 接口发送了 `priority`，并显示了回复。v0.4.0 首次适配该构建时，正式 App 通过代理启动器重开后已观察到 Electron 子进程的代理双向流量。
 - macOS 构建 `33106` 和 Windows x64 在隔离配置下通过原生 Fast 菜单和档位保存验证。Sol 和 Astra 均向本地模拟 Responses 接口发送了 `priority`，桌面正常显示回复。

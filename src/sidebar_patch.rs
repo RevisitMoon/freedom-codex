@@ -1,10 +1,9 @@
-//! 为 macOS 构建 33981 的未登录用户恢复本地项目分区。
+//! 为 macOS 的未登录用户恢复本地项目分区。
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::asar::Archive;
 
-const SIDEBAR: &str = "710843.f4148803f3.js";
 const LOCAL_SCOPE: (&str, &str) = (
     r#"n.d(t,{},{A:l,W:u})"#,
     concat!(
@@ -17,7 +16,16 @@ const LOCAL_SCOPE: (&str, &str) = (
     ),
 );
 
-const SECTION_STATE: &[(&str, &str)] = &[
+const PIN_UNDO: (&str, &str) = (
+    r#"h:function(e,t){let n=e.get(i.W);if(null==t||null==n)return;let r=e.get(a.QV)"#,
+    r#"h:function(e,t){let n=e.get(i.L);if(null==t||null==n)return;let r=e.get(a.QV)"#,
+);
+const PIN_UNDO_RESTORE: (&str, &str) = (
+    r#"return()=>{e.get(i.W)===n&&(0,a.Y9)(e,r.id,t,s)}"#,
+    r#"return()=>{e.get(i.L)===n&&(0,a.Y9)(e,r.id,t,s)}"#,
+);
+
+const SECTION_STATE_33981: &[(&str, &str)] = &[
     LOCAL_SCOPE,
     // Reuse the desktop persisted-atom store under a key independent of account sections.
     (
@@ -87,19 +95,85 @@ const SECTION_STATE: &[(&str, &str)] = &[
         r#"if(null==r||null==a||!s||a.name===s)return;let o=n=>"#,
         r#"if(null==r||null==a||!s||a.name===s)return;if(r===S.D)return void eh(e,e=>(0,u.Og)(e,t,s),w.J.sectionUpdated);let o=n=>"#,
     ),
+    PIN_UNDO,
+    PIN_UNDO_RESTORE,
+];
+
+const SECTION_STATE_36969: &[(&str, &str)] = &[
+    LOCAL_SCOPE,
     (
-        r#"h:function(e,t){let n=e.get(i.W);if(null==t||null==n)return;let r=e.get(a.QV)"#,
-        r#"h:function(e,t){let n=e.get(i.L);if(null==t||null==n)return;let r=e.get(a.QV)"#,
+        r#"K=(0,F.Kn)(e=>e,void 0),V=(0,u.T1)(C.u,e=>new Set)"#,
+        concat!(
+            r#"K=(0,F.Kn)(e=>e,void 0),"#,
+            r#"localSectionState=(0,F.Kn)(e=>e,void 0),"#,
+            r#"readLocalSections=e=>{const state=p.Eg.safeParse(e(localSectionState,P.D));"#,
+            r#"return state.success?state.data:{...q,sectionOrder:e(K,W)??[]}},"#,
+            r#"V=(0,u.T1)(C.u,e=>new Set)"#,
+        ),
     ),
     (
-        r#"return()=>{e.get(i.W)===n&&(0,a.Y9)(e,r.id,t,s)}"#,
-        r#"return()=>{e.get(i.L)===n&&(0,a.Y9)(e,r.id,t,s)}"#,
+        r#"Q=(0,u.un)(C.u,({get:e})=>{let t=e(P.A);return null==t?"#,
+        r#"Q=(0,u.un)(C.u,({get:e})=>{if(e(P.L)===P.D)return readLocalSections(e);let t=e(P.A);return null==t?"#,
     ),
+    (
+        r#"ee=(0,u.un)(C.u,({get:e})=>{let t=e(P.W);if(null==t)return q;"#,
+        r#"ee=(0,u.un)(C.u,({get:e})=>{if(e(P.L)===P.D)return readLocalSections(e);let t=e(P.W);if(null==t)return q;"#,
+    ),
+    (
+        r#"function eu(e,t){return!1}"#,
+        concat!(
+            r#"function eu(e,t){if(e.get(P.L)!==P.D)return!1;"#,
+            r#"if(!t.startsWith("codex:project:"))return!0;"#,
+            r#"const projects=(0,v.F6)(e.get,d.Q2Y.LOCAL_PROJECTS)??{},id=t.slice(14);"#,
+            r#"return !Object.hasOwn(projects,id)||null!=projects[id].chatGptBacking}"#,
+        ),
+    ),
+    (
+        r#"if(eu(e,n)||null==e.get(P.W))return void o?.(!1)"#,
+        r#"if(eu(e,n)||null==e.get(P.L))return void o?.(!1)"#,
+    ),
+    (
+        r#"l=e.get(o?P.A:P.W);if(null==l)return void a?.(!1);if(r?.kind==="#,
+        concat!(
+            r#"l=e.get(o?P.A:P.L);if(null==l)return void a?.(!1);"#,
+            r#"if(l===P.D){if(r?.kind==="move"&&eu(e,r.itemKey))return void a?.(!1);"#,
+            r#"const previous=readLocalSections(e.get),next=t(previous);"#,
+            r#"if(s()(previous,next))return void a?.(!1);"#,
+            r#"const save=(from,to)=>{if(e.get(P.L)!==P.D||!s()(readLocalSections(e.get),from))return false;"#,
+            r#"e.set(localSectionState,P.D,to);return true};"#,
+            r#"const write=()=>{if(!save(previous,next))return void a?.(!1);"#,
+            r#"(0,m.SY)(e,()=>({undo:()=>{save(next,previous)},redo:()=>{save(previous,next)}}));a?.(!0)};"#,
+            r#"return null==n?write():(0,m.pA)(e,{label:n,transitionQueueKey:P.D},write).value}"#,
+            r#"if(r?.kind==="#,
+        ),
+    ),
+    (
+        r#"0===i.length||null==e.get(P.W))return null;let a=crypto.randomUUID()"#,
+        r#"0===i.length||null==e.get(P.L))return null;let a=crypto.randomUUID()"#,
+    ),
+    (
+        r#"a=e.get(P.A),o=e.get(O.nm),l=null==a?void 0:o[a],u=null==a?e.get(K,W):l?.sectionOrder"#,
+        r#"a=e.get(P.L)===P.D?P.D:e.get(P.A),o=e.get(O.nm),l=a===P.D?readLocalSections(e.get):null==a?void 0:o[a],u=null==a?e.get(K,W):l?.sectionOrder"#,
+    ),
+    (
+        r#"s()(l,t)||(0,O.Nj)(e,{...o,[a]:t})}(0,x.sN)"#,
+        r#"s()(l,t)||(a===P.D?e.set(localSectionState,P.D,t):(0,O.Nj)(e,{...o,[a]:t}))}(0,x.sN)"#,
+    ),
+    (
+        r#"qF:function(e,t,n){let r=e.get(P.W),i=e.get(g.hp),a=e.get(J)"#,
+        r#"qF:function(e,t,n){let r=e.get(P.L),i=e.get(g.hp),a=e.get(r===P.D?ee:J)"#,
+    ),
+    (
+        r#"if(null==r||null==a||!s||a.name===s)return;let o=n=>"#,
+        r#"if(null==r||null==a||!s||a.name===s)return;if(r===P.D)return void e_(e,e=>(0,p.Og)(e,t,s),R.J.sectionUpdated);let o=n=>"#,
+    ),
+    PIN_UNDO,
+    PIN_UNDO_RESTORE,
 ];
 
 // Each copy of the native dialog and placement helper has independent minified aliases.
 type JavaScriptEdit = (&'static str, &'static str);
-const MENU_EDITS: &[(&str, &[JavaScriptEdit])] = &[
+const MENU_EDITS_33981: &[(&str, &[JavaScriptEdit])] = &[
     (
         "296224.637a037832.js",
         &[
@@ -187,13 +261,115 @@ const MENU_EDITS: &[(&str, &[JavaScriptEdit])] = &[
     ),
 ];
 
+const MENU_EDITS_36969: &[(&str, &[JavaScriptEdit])] = &[
+    (
+        "330419.219b74672e.js",
+        &[
+            (
+                "x.get(h.W);if(null==t||null!=S&&!await S()||x.get(h.W)",
+                "x.get(h.L);if(null==t||A.some(e=>(0,f.x_)(x,e))||null!=S&&!await S()||x.get(h.L)",
+            ),
+            (
+                "if(null==e.get(h.W))return[];let c=s??e.get(f.QV)",
+                "if(null==e.get(h.L))return[];let c=s??e.get(f.QV)",
+            ),
+        ],
+    ),
+    (
+        "351705.fc55aea18f.js",
+        &[
+            (
+                "e.get(p.W),_=()=>null!=h&&e.get(p.W)===h&&e.get(g.QV)",
+                "e.get(p.L),_=()=>null!=h&&e.get(p.L)===h&&!(0,g.x_)(e,n)&&e.get(g.QV)",
+            ),
+            (
+                "P.get(g.W);if(null==t||null!=w&&!await w()||P.get(g.W)",
+                "P.get(g.L);if(null==t||x.some(e=>(0,f.x_)(P,e))||null!=w&&!await w()||P.get(g.L)",
+            ),
+            (
+                "if(null==e.get(g.W))return[];let c=s??e.get(f.QV)",
+                "if(null==e.get(g.L))return[];let c=s??e.get(f.QV)",
+            ),
+        ],
+    ),
+    (
+        "402554.aa14975590.js",
+        &[(
+            "e.get(p.W),w=()=>null!=m&&e.get(p.W)===m&&e.get(h.QV)",
+            "e.get(p.L),w=()=>null!=m&&e.get(p.L)===m&&!(0,h.x_)(e,r)&&e.get(h.QV)",
+        )],
+    ),
+    (
+        "412145.69a008dc22.js",
+        &[(
+            "e.get(h.W),A=()=>null!=_&&e.get(h.W)===_&&e.get(p.QV)",
+            "e.get(h.L),A=()=>null!=_&&e.get(h.L)===_&&!(0,p.x_)(e,i)&&e.get(p.QV)",
+        )],
+    ),
+    (
+        "469844.1281547518.js",
+        &[
+            (
+                "e.get(g.W),x=()=>null!=m&&e.get(g.W)===m&&e.get(p.QV)",
+                "e.get(g.L),x=()=>null!=m&&e.get(g.L)===m&&!(0,p.x_)(e,a)&&e.get(p.QV)",
+            ),
+            (
+                "A.get(p.W);if(null==t||null!=_&&!await _()||A.get(p.W)",
+                "A.get(p.L);if(null==t||k.some(e=>(0,h.x_)(A,e))||null!=_&&!await _()||A.get(p.L)",
+            ),
+            (
+                "if(null==e.get(p.W))return[];let c=r??e.get(h.QV)",
+                "if(null==e.get(p.L))return[];let c=r??e.get(h.QV)",
+            ),
+        ],
+    ),
+    (
+        "682118.b87be7d2f5.js",
+        &[(
+            "e.get(m.W),v=()=>null!=g&&e.get(m.W)===g&&e.get(h.QV)",
+            "e.get(m.L),v=()=>null!=g&&e.get(m.L)===g&&!(0,h.x_)(e,o)&&e.get(h.QV)",
+        )],
+    ),
+    (
+        "949260.10b0246b99.js",
+        &[
+            ("Z=(0,i.Ul)(f.W),J=(0,i.Ul)", "Z=(0,i.Ul)(f.L),J=(0,i.Ul)"),
+            (
+                "tD=(0,c.Ul)(ek?p5.W:null),tU=null==tD",
+                "tD=(0,c.Ul)(ek?p5.L:null),tU=null==tD",
+            ),
+            (
+                "let R=t;x[3]!==_",
+                "let R=null==(0,c.Ul)(p5.W)?null:t;x[3]!==_",
+            ),
+            (
+                "m=(0,r.jsx)(pF,{newChatMessage:R",
+                "m=null==R?null:(0,r.jsx)(pF,{newChatMessage:R",
+            ),
+        ],
+    ),
+];
+
 /// Apply the sidebar edits after Fast so shared chunks are rewritten only once.
 pub(crate) fn add_replacements(
     archive: &Archive,
+    build_number: &str,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    for (file, edits) in std::iter::once((SIDEBAR, SECTION_STATE)).chain(MENU_EDITS.iter().copied())
-    {
+    let (sidebar, state, menus) = match build_number {
+        "33981" => (
+            "710843.f4148803f3.js",
+            SECTION_STATE_33981,
+            MENU_EDITS_33981,
+        ),
+        "36969" => (
+            "952782.9d28e6f4fa.js",
+            SECTION_STATE_36969,
+            MENU_EDITS_36969,
+        ),
+        _ => bail!("Unsupported sidebar build {build_number}"),
+    };
+    for (file, edits) in std::iter::once((sidebar, state)).chain(menus.iter().copied()) {
         let path = format!("webview/assets/async/{file}");
         if let Some((_, bytes)) = replacements.iter_mut().find(|(name, _)| name == &path) {
             *bytes = patch_chunk(bytes, &path, edits)?;

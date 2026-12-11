@@ -8,9 +8,10 @@ app_plist="$app/Contents/Info.plist"
 script_name="${0:t}"
 
 usage() {
-    print -r -- "Usage: $script_name FREEDOM_CODEX [--launcher ANYPROXY_LAUNCHER.app]"
+    print -r -- "Usage: $script_name FREEDOM_CODEX [--launcher ANYPROXY_LAUNCHER.app] [--wait-for-exit]"
     print -r -- "Stage the patch, then queue installation and relaunch of $app."
     print -r -- "The optional anyProxy launcher must be build 3 or later and target $app."
+    print -r -- "With --wait-for-exit, the worker waits for the App to exit on its own."
     print -r -- "An App with the current patch only restarts to apply a requested proxy."
 }
 
@@ -139,6 +140,30 @@ JXA
     fail "Processes still using the selected App: $processes"
 }
 
+wait_or_quit_app() {
+    if (( ! wait_for_exit )); then
+        phase=quit
+        quit_app
+        return
+    fi
+
+    phase=waiting
+    local processes
+    while true; do
+        processes="$(bundle_processes)" || fail "Could not inspect running App processes."
+        if [[ -z "$processes" ]]; then
+            print -r -- "The App has exited. Continuing."
+            return
+        fi
+        if [[ ! -f "$run_directory/ready" ]]; then
+            print -r -- "Waiting for $app to exit."
+            print -r -- "waiting" > "$run_directory/ready" ||
+                fail "Could not report that the worker is waiting."
+        fi
+        /bin/sleep 1 || fail "Could not wait for the selected App to quit."
+    done
+}
+
 relaunch_app() {
     if [[ -n "$proxy_launcher" ]]; then
         "$proxy_executable" --no-alert || return 1
@@ -204,12 +229,7 @@ restart_patched_with_proxy() {
     require_proxy_ready
     require_same_app
     recover=1
-    phase=quit
-    local processes
-    processes="$(bundle_processes)" || fail "Could not inspect running App processes."
-    if [[ -n "$processes" ]]; then
-        quit_app
-    fi
+    wait_or_quit_app
     require_same_app
     relaunch_after_install
 }
@@ -224,6 +244,7 @@ install_worker() {
     executable_name="$7"
     bundle_identifier="$8"
     staged_app="$9"
+    wait_for_exit="${10}"
     phase=preflight
     recover=0
 
@@ -245,8 +266,7 @@ install_worker() {
 
     recover=1
     for attempt in {1..2}; do
-        phase=quit
-        quit_app
+        wait_or_quit_app
         phase=install
         require_same_app
         require_stage
@@ -272,7 +292,7 @@ install_worker() {
 
 if [[ "${1:-}" == --worker ]]; then
     shift
-    (( $# == 9 )) || fail "Invalid installation worker arguments."
+    (( $# == 10 )) || fail "Invalid installation worker arguments."
     trap finish_worker EXIT
     # An explicit worker exit makes zsh run the top-level trap on failure.
     install_worker "$@" || exit $?
@@ -283,19 +303,35 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
     usage
     exit 0
 fi
-if (( $# != 1 )) && { (( $# != 3 )) || [[ "$2" != --launcher ]]; }; then
+if (( $# == 0 )); then
     usage >&2
     exit 2
 fi
 
 installer="${1:A}"
+shift
 [[ -f "$installer" && -x "$installer" ]] ||
     fail "The Freedom Codex executable is missing or is not executable: $installer"
 
 proxy_launcher=""
-if (( $# == 3 )); then
-    proxy_launcher="${3:A}"
-fi
+wait_for_exit=0
+while (( $# )); do
+    case "$1" in
+        --launcher)
+            (( $# >= 2 )) && [[ -n "$2" ]] || fail "--launcher requires a .app path."
+            proxy_launcher="${2:A}"
+            shift 2
+            ;;
+        --wait-for-exit)
+            wait_for_exit=1
+            shift
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
 
 expected_build="$(plist_value CFBundleVersion "$app_plist")"
 expected_version="$(plist_value CFBundleShortVersionString "$app_plist")"
@@ -340,8 +376,12 @@ script="${0:A}"
 /bin/cp "$script" "$run_directory/install-macos.zsh"
 /bin/launchctl submit -l "$job" -o "$run_directory/install.log" -e "$run_directory/error.log" \
     -- /bin/zsh "$run_directory/install-macos.zsh" --worker "$installer" "$proxy_launcher" \
-    "$run_directory" "$job" "$expected_build" "$expected_version" "$executable_name" "$bundle_identifier" "$staged_app"
+    "$run_directory" "$job" "$expected_build" "$expected_version" "$executable_name" "$bundle_identifier" \
+    "$staged_app" "$wait_for_exit"
 
 print -r -- "Queued detached installation or relaunch for $app."
 print -r -- "Logs and result: $run_directory"
 print -r -- "The result file records the exit code and last installation phase."
+if (( wait_for_exit )); then
+    print -r -- "The worker writes 'waiting' to ready once it is waiting for the App to exit."
+fi
