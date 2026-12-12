@@ -3,8 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-
-const CAPABILITIES: &str = "webview/assets/async/448563.36528c8104.js";
+use crate::desktop_assets::DesktopAssets;
 
 const TOYS_EDITS: &[(&str, &str)] = &[
     (
@@ -31,7 +30,8 @@ const TOYS_EDITS: &[(&str, &str)] = &[
 /// 仅放开本机 Toys 发布开关，沿用原有偏好和系统音频权限检查。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(CAPABILITIES, TOYS_EDITS, replacements)
+    archive.add_javascript_edits(assets.layout, TOYS_EDITS, replacements)
 }

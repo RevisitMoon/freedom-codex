@@ -3,8 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-
-const ACCESSIBILITY_STATE: &str = "webview/assets/async/448563.36528c8104.js";
+use crate::desktop_assets::DesktopAssets;
 
 const ACCESSIBILITY_EDITS: &[(&str, &str)] = &[(
     r#"if(!t(m))return"unavailable";let n="897510644",r=t(p.X,n)??(0,c.u0)(n);"#,
@@ -22,7 +21,8 @@ const ACCESSIBILITY_EDITS: &[(&str, &str)] = &[(
 /// 只为已有本机 Codex 访问权限的模式补足五项无障碍设置。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(ACCESSIBILITY_STATE, ACCESSIBILITY_EDITS, replacements)
+    archive.add_javascript_edits(assets.layout, ACCESSIBILITY_EDITS, replacements)
 }

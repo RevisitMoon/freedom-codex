@@ -487,22 +487,20 @@ const MENU_EDITS_38623: &[(&str, &[JavaScriptEdit])] = &[
             ),
         ],
     ),
+];
+
+const SIDEBAR_VIEW_EDITS_38623: &[JavaScriptEdit] = &[
     (
-        "925098.35be929f0b.js",
-        &[
-            (
-                "en=(0,l.Ul)(v.W),ea=(0,l.Ul)",
-                "en=(0,l.Ul)(v.L),ea=(0,l.Ul)",
-            ),
-            (
-                "let T=t;b[3]!==I",
-                "let T=null==(0,c.Ul)(gJ.W)?null:t;b[3]!==I",
-            ),
-            (
-                "m=(0,r.jsx)(pU,{newChatMessage:T",
-                "m=null==T?null:(0,r.jsx)(pU,{newChatMessage:T",
-            ),
-        ],
+        "en=(0,l.Ul)(v.W),ea=(0,l.Ul)",
+        "en=(0,l.Ul)(v.L),ea=(0,l.Ul)",
+    ),
+    (
+        "let T=t;b[3]!==I",
+        "let T=null==(0,c.Ul)(gJ.W)?null:t;b[3]!==I",
+    ),
+    (
+        "m=(0,r.jsx)(pU,{newChatMessage:T",
+        "m=null==T?null:(0,r.jsx)(pU,{newChatMessage:T",
     ),
 ];
 
@@ -512,25 +510,37 @@ pub(crate) fn add_replacements(
     build_number: &str,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    let (sidebar, state, menus) = match build_number {
+    let (sidebar, state, menus, sidebar_view) = match build_number {
         "33981" => (
             "710843.f4148803f3.js",
             SECTION_STATE_33981,
             MENU_EDITS_33981,
+            None,
         ),
         "36969" => (
             "952782.9d28e6f4fa.js",
             SECTION_STATE_36969,
             MENU_EDITS_36969,
+            None,
         ),
         "38623" => (
             "448563.36528c8104.js",
             SECTION_STATE_38623,
             MENU_EDITS_38623,
+            Some("925098.35be929f0b.js"),
+        ),
+        "38863" => (
+            "448563.6989a96064.js",
+            SECTION_STATE_38623,
+            MENU_EDITS_38623,
+            Some("925098.bb78be93a0.js"),
         ),
         _ => bail!("Unsupported sidebar build {build_number}"),
     };
-    for (file, edits) in std::iter::once((sidebar, state)).chain(menus.iter().copied()) {
+    for (file, edits) in std::iter::once((sidebar, state))
+        .chain(menus.iter().copied())
+        .chain(sidebar_view.map(|file| (file, SIDEBAR_VIEW_EDITS_38623)))
+    {
         let path = format!("webview/assets/async/{file}");
         archive.add_javascript_edits(&path, edits, replacements)?;
     }

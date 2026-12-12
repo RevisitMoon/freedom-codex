@@ -13,8 +13,9 @@ use tempfile::{Builder, TempDir};
 
 use crate::{
     asar::Archive,
-    desktop_accessibility, desktop_actions, desktop_activity, desktop_mini, desktop_shortcuts,
-    desktop_toys, desktop_windows,
+    desktop_accessibility, desktop_actions, desktop_activity,
+    desktop_assets::DesktopAssets,
+    desktop_mini, desktop_shortcuts, desktop_toys, desktop_windows,
     fast_patch::{RendererLayout, host_replacement, renderer_replacements},
     macos::{self, ArchiveChange},
     sidebar_patch,
@@ -37,7 +38,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 5] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 6] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -72,6 +73,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 5] = [
         app_sha256: "4bfbdebd4cddf923266f7458d8b48eb450b59331fd6d5bc1d78dac10cc807a82",
         webview_sha256: Some("38b0c25945cf61fbb6e51ba38a70c657ce45889cba1fe9d023a52f0c48cab147"),
         renderer: RendererLayout::Build38623,
+    },
+    SupportedBuild {
+        version: "26.1209.22210",
+        number: "38863",
+        app_sha256: "d9cce2f25be340d2b94b706269325e7d1ac7e7efa5fac8d16386a3514739081d",
+        webview_sha256: Some("7d65c5d3d189393254df673d14af62e6b25a3220845e8f8ca89108408ccaacd1"),
+        renderer: RendererLayout::Build38863,
     },
 ];
 
@@ -202,20 +210,31 @@ impl PreparedPatch {
         let mut renderer_edits = renderer_replacements(renderer_archive, build.renderer)?;
         if matches!(
             build.renderer,
-            RendererLayout::Build33981 | RendererLayout::Build36969 | RendererLayout::Build38623
+            RendererLayout::Build33981
+                | RendererLayout::Build36969
+                | RendererLayout::Build38623
+                | RendererLayout::Build38863
         ) {
             sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
         }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
-        if build.renderer == RendererLayout::Build38623 {
-            desktop_actions::add_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_shortcuts::add_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_windows::add_renderer_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_windows::add_main_replacements(&main, &mut main_edits)?;
-            desktop_activity::add_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_mini::add_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_toys::add_replacements(renderer_archive, &mut renderer_edits)?;
-            desktop_accessibility::add_replacements(renderer_archive, &mut renderer_edits)?;
+        if let Some(assets) = DesktopAssets::for_build(build.number) {
+            desktop_actions::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
+            desktop_shortcuts::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
+            desktop_windows::add_renderer_replacements(
+                renderer_archive,
+                &assets,
+                &mut renderer_edits,
+            )?;
+            desktop_windows::add_main_replacements(&main, &assets, &mut main_edits)?;
+            desktop_activity::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
+            desktop_mini::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
+            desktop_toys::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
+            desktop_accessibility::add_replacements(
+                renderer_archive,
+                &assets,
+                &mut renderer_edits,
+            )?;
         }
         let changed_resources = renderer_edits.len() + main_edits.len();
         let mut pending = Vec::with_capacity(2);

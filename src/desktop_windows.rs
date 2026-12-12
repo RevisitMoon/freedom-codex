@@ -3,6 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
+use crate::desktop_assets::DesktopAssets;
 
 const PUBLISH_NATIVE_MENU: &[(&str, &str)] = &[(
     r#"finally{(0,r._)(e)}},[X]),(0,h.useEffect)(()=>{d||ey.isLoading||eb.isLoading"#,
@@ -132,13 +133,11 @@ const COMMAND_PALETTE: &[(&str, &str)] = &[
 /// 将入口条件叠加到桌面快捷键补丁发布的本机权限状态上。
 pub(crate) fn add_renderer_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
     for (file, edits) in [
-        (
-            "webview/assets/async/925098.35be929f0b.js",
-            PUBLISH_NATIVE_MENU,
-        ),
+        (assets.publisher, PUBLISH_NATIVE_MENU),
         (
             "webview/assets/async/510451.b4b4995802.js",
             SIDEBAR_MODIFIER_CLICK,
@@ -147,7 +146,7 @@ pub(crate) fn add_renderer_replacements(
             "webview/assets/async/957932.cb59861af6.js",
             MODIFIER_CLICK_HELPER,
         ),
-        ("webview/assets/async/109103.c8664dd1a2.js", COMMAND_PALETTE),
+        (assets.command_palette, COMMAND_PALETTE),
     ] {
         archive.add_javascript_edits(file, edits, replacements)?;
     }
@@ -157,17 +156,12 @@ pub(crate) fn add_renderer_replacements(
 /// 保留原生窗口管理，并为 File 菜单接收单独的本机权限状态。
 pub(crate) fn add_main_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
     for (file, edits) in [
-        (
-            ".vite/build/early-bootstrap-868-051f38de38e24d78.js",
-            NATIVE_MENU_AVAILABILITY,
-        ),
-        (
-            ".vite/build/early-bootstrap-916-0458cb84703c8c0c.js",
-            NATIVE_MENU,
-        ),
+        (assets.native_menu_availability, NATIVE_MENU_AVAILABILITY),
+        (assets.native_menu, NATIVE_MENU),
     ] {
         archive.add_javascript_edits(file, edits, replacements)?;
     }

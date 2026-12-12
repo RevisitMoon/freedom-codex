@@ -46,12 +46,22 @@ const REQUEST_CHUNKS_38623: [u32; 8] = [
     17252, 246391, 315159, 455315, 456011, 488526, 802355, 837878,
 ];
 #[cfg(unix)]
+const ACCESS_CHUNKS_38863: [u32; 8] = [
+    118736, 160267, 196000, 526419, 579485, 676662, 906517, 990328,
+];
+#[cfg(unix)]
+const REQUEST_CHUNKS_38863: [u32; 9] = [
+    17252, 136690, 246391, 315159, 456011, 488526, 802355, 837878, 896381,
+];
+#[cfg(unix)]
 const SETTINGS_CHUNKS_38623: [u32; 2] = [526419, 905476];
 #[cfg(unix)]
 const HOST_CHUNK_38623: u32 = 448563;
 const MAIN_HOST: &str = ".vite/build/app-server-host.js";
 #[cfg(unix)]
 const MAIN_HOST_38623: &str = ".vite/build/app-server-host-691-2f8ea49d22eb4c69.js";
+#[cfg(unix)]
+const MAIN_HOST_38863: &str = ".vite/build/app-server-host-691-1644e1dcb58326ef.js";
 
 /// 官方 ASAR 中的渲染器资源布局。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,12 +74,14 @@ pub(crate) enum RendererLayout {
     Build36969,
     #[cfg(unix)]
     Build38623,
+    #[cfg(unix)]
+    Build38863,
 }
 
 impl RendererLayout {
     fn includes_queued_tier(self) -> bool {
         #[cfg(unix)]
-        if matches!(self, Self::Build36969 | Self::Build38623) {
+        if matches!(self, Self::Build36969 | Self::Build38623 | Self::Build38863) {
             return true;
         }
         self == Self::Build33981
@@ -103,7 +115,8 @@ impl FastRule {
             Self::Request => concat!(
                 r#"(?P<gate>if\("chatgpt"!==(?P<account>\w+)&&"personalAccessToken"!=="#,
                 r#"(?P<same1>\w+)&&"amazonBedrock"!==(?P<same2>\w+)\))"#,
-                r#"return null;let \w=await \(0,\w\.Wr\)\(e,t,\{priority:"critical"\}\)"#,
+                r#"return null;let \w=await \(0,\w\.Wr\)\(e,(?P<host>\w+),\{priority:"critical"\}\)"#,
+                r#"(?:;return e\.query\.setData\(\w\.b9,\{authMethod:(?P<cached_account>\w+),hostId:(?P<cached_host>\w+)\})?"#,
             ),
             // 使用原有 resolver，同时保留前面的 Copilot 排除条件。
             Self::SavedTier => concat!(
@@ -147,7 +160,13 @@ impl FastRule {
         };
         match self {
             Self::Access => all_match(&["same1", "same2", "same3"]),
-            Self::Request | Self::SavedTier => all_match(&["same1", "same2"]),
+            Self::Request => {
+                all_match(&["same1", "same2"])
+                    && (&captures["host"] == b"t"
+                        || (all_match(&["cached_account"])
+                            && captures["host"] == captures["cached_host"]))
+            }
+            Self::SavedTier => all_match(&["same1", "same2"]),
             Self::QueuedTier => {
                 all_match(&["same1", "same2"])
                     && captures["submission"] == captures["submission_same"]
@@ -188,10 +207,13 @@ impl FastRule {
                     r#"||{account}?.authMethod==="apikey"||({account}?.authMethod==null&&{account}?.requiresAuth===false)"#
                 ),
             ),
-            Self::Request => (
-                end - 1..end - 1,
-                format!(r#"&&"apikey"!=={account}&&!({account}==null&&t==="local")"#),
-            ),
+            Self::Request => {
+                let host = std::str::from_utf8(&captures["host"])?;
+                (
+                    end - 1..end - 1,
+                    format!(r#"&&"apikey"!=={account}&&!({account}==null&&{host}==="local")"#),
+                )
+            }
             Self::SavedTier => (
                 end..end,
                 format!(
@@ -266,6 +288,13 @@ pub(crate) fn renderer_replacements(
             HOST_CHUNK_38623,
             &SETTINGS_CHUNKS_38623,
         ),
+        #[cfg(unix)]
+        RendererLayout::Build38863 => (
+            &ACCESS_CHUNKS_38863,
+            &REQUEST_CHUNKS_38863,
+            HOST_CHUNK_38623,
+            &SETTINGS_CHUNKS_38623,
+        ),
     };
     let includes_queued_tier = layout.includes_queued_tier();
     let host = std::slice::from_ref(&host);
@@ -329,6 +358,8 @@ pub(crate) fn host_replacement(
     let path = match layout {
         #[cfg(unix)]
         RendererLayout::Build38623 => MAIN_HOST_38623,
+        #[cfg(unix)]
+        RendererLayout::Build38863 => MAIN_HOST_38863,
         _ => MAIN_HOST,
     };
     let rule = FastRule::SavedTier;
@@ -339,4 +370,45 @@ pub(crate) fn host_replacement(
         patched = rule.replacement(&patched, &rule.pattern()?, path)?;
     }
     Ok((path.to_owned(), patched))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FastRule;
+
+    #[test]
+    fn request_gate_preserves_legacy_host_alias() {
+        let rule = FastRule::Request;
+        let pattern = rule.pattern().unwrap();
+        let source = br#"if("chatgpt"!==r&&"personalAccessToken"!==r&&"amazonBedrock"!==r)return null;let o=await (0,i.Wr)(e,t,{priority:"critical"})"#;
+
+        let patched = rule.replacement(source, &pattern, "legacy chunk").unwrap();
+
+        assert_eq!(
+            patched,
+            br#"if("chatgpt"!==r&&"personalAccessToken"!==r&&"amazonBedrock"!==r&&"apikey"!==r&&!(r==null&&t==="local"))return null;let o=await (0,i.Wr)(e,t,{priority:"critical"})"#
+        );
+    }
+
+    #[test]
+    fn request_gate_uses_the_host_alias_shared_by_the_cache() {
+        let rule = FastRule::Request;
+        let pattern = rule.pattern().unwrap();
+        let source = br#"if("chatgpt"!==t&&"personalAccessToken"!==t&&"amazonBedrock"!==t)return null;let a=await (0,i.Wr)(e,r,{priority:"critical"});return e.query.setData(i.b9,{authMethod:t,hostId:r},a),(0,o.W6)(a)"#;
+
+        let patched = rule.replacement(source, &pattern, "38863 chunk").unwrap();
+
+        assert_eq!(
+            patched,
+            br#"if("chatgpt"!==t&&"personalAccessToken"!==t&&"amazonBedrock"!==t&&"apikey"!==t&&!(t==null&&r==="local"))return null;let a=await (0,i.Wr)(e,r,{priority:"critical"});return e.query.setData(i.b9,{authMethod:t,hostId:r},a),(0,o.W6)(a)"#
+        );
+
+        let unexpected_host = std::str::from_utf8(source)
+            .unwrap()
+            .replace("hostId:r", "hostId:e");
+        assert!(
+            rule.replacement(unexpected_host.as_bytes(), &pattern, "38863 chunk")
+                .is_err()
+        );
+    }
 }

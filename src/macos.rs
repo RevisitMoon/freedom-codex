@@ -249,7 +249,7 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
 fn preserves_aperitif(plist: &Dictionary) -> bool {
     matches!(
         plist.get("CFBundleVersion").and_then(Value::as_string),
-        Some("36969" | "38623")
+        Some("36969" | "38623" | "38863")
     )
 }
 

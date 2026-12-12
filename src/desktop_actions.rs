@@ -3,6 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
+use crate::desktop_assets::DesktopAssets;
 
 const APPSHOTS: &[(&str, &str)] = &[(
     concat!(
@@ -41,13 +42,10 @@ const CHAT_WINDOW: &[(&str, &str)] = &[
 /// 保留原版的托管策略、系统权限提示和原生窗口路由。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(
-        "webview/assets/async/448563.36528c8104.js",
-        APPSHOTS,
-        replacements,
-    )?;
+    archive.add_javascript_edits(assets.layout, APPSHOTS, replacements)?;
     archive.add_javascript_edits(
         "webview/assets/async/832892.4a1e44060a.js",
         CHAT_WINDOW,

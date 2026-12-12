@@ -3,8 +3,8 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
+use crate::desktop_assets::DesktopAssets;
 
-const FEATURE_PUBLISHER: &str = "webview/assets/async/925098.35be929f0b.js";
 const PETS_SETTINGS: &str = "webview/assets/async/877093.254850be83.js";
 
 const OVERLAY_EDITS: &[(&str, &str)] = &[
@@ -109,16 +109,17 @@ const LEGACY_PETS_LAYOUT: &[(&str, &str)] = &[
 /// 本机回退随宠物能力和授权就绪，原版条件仍随 Statsig 初始化。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(FEATURE_PUBLISHER, OVERLAY_EDITS, replacements)?;
+    archive.add_javascript_edits(assets.publisher, OVERLAY_EDITS, replacements)?;
     for (path, edits) in [
         (
             PETS_SETTINGS,
             mini_settings_edits!("l", "g", "x", "v", "y", "n", "b", "w", "A"),
         ),
         (
-            "webview/assets/async/905476.459162c504.js",
+            assets.keyboard_and_pets_settings,
             mini_settings_edits!("i", "f", "y", "b", "w", "o", "v", "_", "k"),
         ),
     ] {

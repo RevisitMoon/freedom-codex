@@ -3,8 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-
-const FEATURE_PUBLISHER: &str = "webview/assets/async/925098.35be929f0b.js";
+use crate::desktop_assets::DesktopAssets;
 
 macro_rules! keyboard_settings_edits {
     ($capabilities:literal, $loader:literal, $rollout:literal) => {
@@ -32,10 +31,11 @@ macro_rules! keyboard_settings_edits {
 /// 仅在已有本地 Codex 访问权限时补足桌面功能开关。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
     archive.add_javascript_edits(
-        FEATURE_PUBLISHER,
+        assets.publisher,
         &[(
             r#"eD=(0,eU.Zj)("3009531526"),eF=(0,eU.Zj)("983842163")"#,
             concat!(
@@ -48,11 +48,11 @@ pub(crate) fn add_replacements(
     )?;
     for (path, edits) in [
         (
-            "webview/assets/async/323384.4bf0868370.js",
+            assets.keyboard_settings,
             keyboard_settings_edits!("m", "s", "M"),
         ),
         (
-            "webview/assets/async/905476.459162c504.js",
+            assets.keyboard_and_pets_settings,
             keyboard_settings_edits!("f", "i", "S"),
         ),
     ] {

@@ -3,9 +3,7 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-
-const LAYOUT: &str = "webview/assets/async/448563.36528c8104.js";
-const SIDEBAR: &str = "webview/assets/async/925098.35be929f0b.js";
+use crate::desktop_assets::DesktopAssets;
 
 const LAYOUT_EDITS: &[(&str, &str)] = &[
     (
@@ -262,11 +260,12 @@ macro_rules! activity_edits {
 /// 沿用原版侧栏布局、快捷键与线程访问判定。
 pub(crate) fn add_replacements(
     archive: &Archive,
+    assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(LAYOUT, LAYOUT_EDITS, replacements)?;
+    archive.add_javascript_edits(assets.layout, LAYOUT_EDITS, replacements)?;
     archive.add_javascript_edits(
-        SIDEBAR,
+        assets.publisher,
         &[(r#"tf=(0,oh.aY)(),tm="#, r#"tf=(0,oh.aY)(tc),tm="#)],
         replacements,
     )?;

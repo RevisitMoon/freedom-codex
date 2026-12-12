@@ -17,6 +17,8 @@ mod desktop_actions;
 #[cfg(unix)]
 mod desktop_activity;
 #[cfg(unix)]
+mod desktop_assets;
+#[cfg(unix)]
 mod desktop_mini;
 #[cfg(unix)]
 mod desktop_shortcuts;

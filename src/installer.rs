@@ -56,7 +56,8 @@ impl Backup {
         let mut key = build.key();
         match build.number {
             "33981" => key.push_str("-sidebar"),
-            "38623" => key.push_str(concat!("-v", env!("CARGO_PKG_VERSION"))),
+            "38623" => key.push_str("-v0.4.7"),
+            "38863" => key.push_str("-v0.4.8"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -666,6 +667,23 @@ mod tests {
             );
             assert!(backup.previous_patch(&"1".repeat(64))?.is_none());
             assert!(backup.read().is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_builds_keep_their_recipe_receipts_across_releases() -> Result<()> {
+        let root = Builder::new().tempdir()?;
+        let app = root.path().join(BUNDLE_NAME);
+        for (version, number, recipe) in [
+            ("26.1209.21633", "38623", "v0.4.7"),
+            ("26.1209.22210", "38863", "v0.4.8"),
+        ] {
+            let backup = test_backup(&app, version, number)?;
+            assert_eq!(
+                backup.directory.file_name(),
+                Some(OsStr::new(&format!("{version}-{number}-{recipe}")))
+            );
         }
         Ok(())
     }
