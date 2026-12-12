@@ -3,31 +3,37 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-use crate::desktop_assets::DesktopAssets;
+use crate::desktop_assets::{DesktopAssets, PublisherLayout};
 
 const PETS_SETTINGS: &str = "webview/assets/async/877093.254850be83.js";
 
-const OVERLAY_EDITS: &[(&str, &str)] = &[
-    (
-        r#"ep=(0,O.Ul)(ci.QZ),ef=(0,O.Ul)(nN.Dc)"#,
-        concat!(
-            r#"ep=(0,O.Ul)(ci.QZ),"#,
-            r#"localMiniOnDemand="enabled"===ep&&"darwin"===(0,ny.$M)()&&"allowed"===B.status"#,
-            r#"&&!i&&("apikey"===n||null==n&&!1===s),ef=(0,O.Ul)(nN.Dc)"#,
-        ),
-    ),
-    (
-        concat!(
-            r#"d||"loading"===ep||(0,nI.r)(m.appServices?.desktopApplication?"#,
-            r#".restoreOverlay({onDemandEnabled:M,petsEnabled:"enabled"===ep}))},[M,d,ep]"#,
-        ),
-        concat!(
-            r#"d&&!localMiniOnDemand||"loading"===ep||(0,nI.r)(m.appServices?.desktopApplication?"#,
-            r#".restoreOverlay({onDemandEnabled:M||localMiniOnDemand,petsEnabled:"enabled"===ep}))},"#,
-            "[M,d,ep,localMiniOnDemand]",
-        ),
-    ),
-];
+macro_rules! overlay_edits {
+    ($pets:literal, $host:literal, $platform:literal, $observe:literal) => {
+        &[
+            (
+                concat!("ep=(0,O.Ul)(", $pets, ".QZ),ef=(0,O.Ul)(", $host, ".Dc)"),
+                concat!(
+                    "ep=(0,O.Ul)(", $pets, ".QZ),",
+                    r#"localMiniOnDemand="enabled"===ep&&"darwin"===(0,"#, $platform,
+                    r#".$M)()&&"allowed"===B.status&&!i&&("apikey"===n||null==n&&!1===s),"#,
+                    "ef=(0,O.Ul)(", $host, ".Dc)",
+                ),
+            ),
+            (
+                concat!(
+                    r#"d||"loading"===ep||(0,"#, $observe, ".r)(m.appServices?.desktopApplication?",
+                    r#".restoreOverlay({onDemandEnabled:M,petsEnabled:"enabled"===ep}))},[M,d,ep]"#,
+                ),
+                concat!(
+                    r#"d&&!localMiniOnDemand||"loading"===ep||(0,"#, $observe,
+                    ".r)(m.appServices?.desktopApplication?",
+                    r#".restoreOverlay({onDemandEnabled:M||localMiniOnDemand,petsEnabled:"enabled"===ep}))},"#,
+                    "[M,d,ep,localMiniOnDemand]",
+                ),
+            ),
+        ]
+    };
+}
 
 macro_rules! mini_settings_edits {
     ($loader:literal, $pets:literal, $rollout:literal, $search:literal, $copy:literal, $i18n:literal, $entries:literal, $shortcut:literal, $row:literal) => {
@@ -112,7 +118,11 @@ pub(crate) fn add_replacements(
     assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(assets.publisher, OVERLAY_EDITS, replacements)?;
+    let overlay = match assets.publisher_layout {
+        PublisherLayout::Build38623 => overlay_edits!("ci", "nN", "ny", "nI"),
+        PublisherLayout::Build39845 => overlay_edits!("cl", "nL", "nb", "n_"),
+    };
+    archive.add_javascript_edits(assets.publisher, overlay, replacements)?;
     for (path, edits) in [
         (
             PETS_SETTINGS,

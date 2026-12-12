@@ -489,19 +489,31 @@ const MENU_EDITS_38623: &[(&str, &[JavaScriptEdit])] = &[
     ),
 ];
 
+const NEW_CHAT_MESSAGE: JavaScriptEdit = (
+    "let T=t;b[3]!==I",
+    "let T=null==(0,c.Ul)(gJ.W)?null:t;b[3]!==I",
+);
+const NEW_CHAT_BUTTON: JavaScriptEdit = (
+    "m=(0,r.jsx)(pU,{newChatMessage:T",
+    "m=null==T?null:(0,r.jsx)(pU,{newChatMessage:T",
+);
+
 const SIDEBAR_VIEW_EDITS_38623: &[JavaScriptEdit] = &[
     (
         "en=(0,l.Ul)(v.W),ea=(0,l.Ul)",
         "en=(0,l.Ul)(v.L),ea=(0,l.Ul)",
     ),
+    NEW_CHAT_MESSAGE,
+    NEW_CHAT_BUTTON,
+];
+
+const SIDEBAR_VIEW_EDITS_39845: &[JavaScriptEdit] = &[
     (
-        "let T=t;b[3]!==I",
-        "let T=null==(0,c.Ul)(gJ.W)?null:t;b[3]!==I",
+        "ei=(0,l.Ul)(v.W),el=(0,l.Ul)",
+        "ei=(0,l.Ul)(v.L),el=(0,l.Ul)",
     ),
-    (
-        "m=(0,r.jsx)(pU,{newChatMessage:T",
-        "m=null==T?null:(0,r.jsx)(pU,{newChatMessage:T",
-    ),
+    NEW_CHAT_MESSAGE,
+    NEW_CHAT_BUTTON,
 ];
 
 /// Apply the sidebar edits after Fast so shared chunks are rewritten only once.
@@ -527,19 +539,25 @@ pub(crate) fn add_replacements(
             "448563.36528c8104.js",
             SECTION_STATE_38623,
             MENU_EDITS_38623,
-            Some("925098.35be929f0b.js"),
+            Some(("925098.35be929f0b.js", SIDEBAR_VIEW_EDITS_38623)),
         ),
         "38863" => (
             "448563.6989a96064.js",
             SECTION_STATE_38623,
             MENU_EDITS_38623,
-            Some("925098.bb78be93a0.js"),
+            Some(("925098.bb78be93a0.js", SIDEBAR_VIEW_EDITS_38623)),
+        ),
+        "39845" => (
+            "448563.33b4b6548c.js",
+            SECTION_STATE_38623,
+            MENU_EDITS_38623,
+            Some(("925098.0c15dd9d53.js", SIDEBAR_VIEW_EDITS_39845)),
         ),
         _ => bail!("Unsupported sidebar build {build_number}"),
     };
     for (file, edits) in std::iter::once((sidebar, state))
         .chain(menus.iter().copied())
-        .chain(sidebar_view.map(|file| (file, SIDEBAR_VIEW_EDITS_38623)))
+        .chain(sidebar_view)
     {
         let path = format!("webview/assets/async/{file}");
         archive.add_javascript_edits(&path, edits, replacements)?;

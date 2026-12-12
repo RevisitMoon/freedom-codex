@@ -297,7 +297,7 @@ pub(crate) fn add_replacements(
             ),
         ),
         (
-            "webview/assets/async/944155.62daa825d9.js",
+            assets.activity_view,
             activity_edits!(
                 loader = "n",
                 rollout = "i",

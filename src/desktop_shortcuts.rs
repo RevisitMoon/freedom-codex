@@ -3,7 +3,35 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-use crate::desktop_assets::DesktopAssets;
+use crate::desktop_assets::{DesktopAssets, PublisherLayout};
+
+macro_rules! publisher_edits {
+    ($rollout:literal, $platform:literal, $screenshot:literal) => {
+        &[(
+            concat!(
+                "eD=(0,",
+                $rollout,
+                r#".Zj)("3009531526"),"#,
+                $screenshot,
+                "=(0,",
+                $rollout,
+                r#".Zj)("983842163")"#,
+            ),
+            concat!(
+                r#"localDesktopShortcuts="darwin"===(0,"#,
+                $platform,
+                r#".$M)()&&!i&&("apikey"===n||null==n&&!1===s)&&"allowed"===B.status,"#,
+                "eD=(0,",
+                $rollout,
+                r#".Zj)("3009531526")||localDesktopShortcuts,"#,
+                $screenshot,
+                "=(0,",
+                $rollout,
+                r#".Zj)("983842163")||localDesktopShortcuts"#,
+            ),
+        )]
+    };
+}
 
 macro_rules! keyboard_settings_edits {
     ($capabilities:literal, $loader:literal, $rollout:literal) => {
@@ -34,18 +62,11 @@ pub(crate) fn add_replacements(
     assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    archive.add_javascript_edits(
-        assets.publisher,
-        &[(
-            r#"eD=(0,eU.Zj)("3009531526"),eF=(0,eU.Zj)("983842163")"#,
-            concat!(
-                r#"localDesktopShortcuts="darwin"===(0,ny.$M)()&&!i&&("apikey"===n||null==n&&!1===s)&&"allowed"===B.status,"#,
-                r#"eD=(0,eU.Zj)("3009531526")||localDesktopShortcuts,"#,
-                r#"eF=(0,eU.Zj)("983842163")||localDesktopShortcuts"#,
-            ),
-        )],
-        replacements,
-    )?;
+    let publisher = match assets.publisher_layout {
+        PublisherLayout::Build38623 => publisher_edits!("eU", "ny", "eF"),
+        PublisherLayout::Build39845 => publisher_edits!("eF", "nb", "eU"),
+    };
+    archive.add_javascript_edits(assets.publisher, publisher, replacements)?;
     for (path, edits) in [
         (
             assets.keyboard_settings,

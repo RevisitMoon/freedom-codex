@@ -2,12 +2,13 @@
 
 [简体中文](README.md) · English
 
-Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. v0.4.8 brings all 17 restored controls to macOS build `38863`. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
+Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. v0.4.9 brings all 17 restored controls to macOS build `39845`. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
 
 ## Supported versions
 
 | Release date (UTC+8) | Platform | Version shown in About | Official build | Supported operations |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | macOS (Apple Silicon) | `26.1209.32027` | `39845` | Check, prepare a copy, stage, install, restore |
 | 2026-12-13 | macOS (Apple Silicon) | `26.1209.22210` | `38863` | Check, prepare a copy, stage, install, restore |
 | 2026-12-11 | macOS (Apple Silicon) | `26.1209.21633` | `38623` | Check, prepare a copy, stage, install, restore |
 | 2026-12-09 | macOS (Apple Silicon) | `26.1204.51411` | `36969` | Check, prepare a copy, stage, install, restore |
@@ -16,37 +17,38 @@ Freedom Codex patches a local installation of the official Codex desktop app. It
 | 2026-12-03 | Windows x64 | `26.1123.101703` | MSIX `26.1123.13983.0` | Check, prepare a standalone copy |
 | 2026-11-25 | macOS (Apple Silicon) | `26.1120.50957` | `30866` | Check, prepare a copy, stage, install, restore |
 
-The tool matches each patch against the official build and file fingerprints. After updating Codex, run `status` to check whether the new build is supported.
+The tool matches each patch against the official build and file fingerprints. An official Codex update replaces the application bundle. After updating, run `status` and use a patch release that supports the new build.
 
 ## Restored features
 
-macOS build `38863` has **17 restored capabilities**. Multiple controls that perform the same action count once. The verification column includes results from earlier builds. Build `38863` results appear below.
+macOS build `39845` has **17 restored capabilities**. Multiple controls that perform the same action count once. The verification column includes results from earlier builds. Results for the newest builds appear below.
 
 | Feature | Native control | Supported builds | Stock gate and patch | Verification and prerequisites |
 | --- | --- | --- | --- | --- |
 | Fast | Settings → General → Speed | All builds listed above | Stock restricts the menu and requests by account type. The patch uses native tier validation for custom providers. [Speed patch](src/fast_patch.rs) | On `38623` and Windows, the isolated test endpoint received `service_tier: "priority"`. Actual speed depends on the upstream provider. |
 | Ultrafast | Settings → General → Speed | All builds listed above, subject to the catalog | Uses the same speed patch and keeps the stock model catalog check. | The Windows test endpoint received `service_tier: "ultrafast"`. The provider's catalog must declare the tier for the current model. |
-| Local project sections | Project sidebar menu → Section | macOS `33981`, `36969`, `38623`, `38863` | Stock reads sections and menu access from the signed-in account. The patch uses a separate local preference. [Sections patch](src/sidebar_patch.rs) | Isolated tests confirmed that sections survive a restart and projects keep their own working directories. |
-| Spotlight search | Settings → Keyboard shortcuts, default `⌥K` | macOS `38623` and `38863` | A rollout gates the search shortcut. The patch uses the native control when local Codex is available. [Shortcuts patch](src/desktop_shortcuts.rs) | The shortcut was visible in an isolated desktop. |
-| Region screenshots | Settings → Keyboard shortcuts, `⌃⇧4` for the current chat and `⌃⌥⇧4` for a new one | macOS `38623` and `38863` | A separate rollout gates region screenshots. The shortcuts patch keeps the original capture and draft behavior. | Both controls were visible in an isolated desktop. Capture requires macOS screen recording permission. |
-| Appshots | Settings → Appshots, default both Command keys together | macOS `38623` and `38863` | A rollout gates Appshots. The patch retains workspace policy and macOS permissions. [Appshots patch](src/desktop_actions.rs) | An isolated test saw the native tab and destination control and confirmed that a workspace denial takes precedence. Actual capture of the frontmost window remains to be verified. |
-| Blank new window | macOS menu bar → File → New Window | macOS `38623` and `38863` | The File menu depends on the desktop multi-window gate. The patch adds a separate local availability signal. [Windows patch](src/desktop_windows.rs) | The native menu opened a blank home window in an isolated desktop. |
-| Open an existing chat in a new window | Chat title menu, Command-click the sidebar row, or command menu | macOS `38623` and `38863` | A chat-window gate controls the title menu, sidebar, and command menu. The patch adds those controls for private local chats. | The sidebar and command menu opened the same existing local chat in an isolated desktop. |
-| Activity view | Sidebar bell | macOS `38623` and `38863` | A rollout gates Activity. The patch enables the native view for local chats. [Activity patch](src/desktop_activity.rs) | The native list displayed a running local chat in an isolated desktop. |
-| On-demand Mini | Settings → Mini & Pets → Visibility → On demand | macOS `38623` and `38863` | An on-demand rollout controls both the preference and overlay mode. The patch restores the setting and overlay state together. [Mini patch](src/desktop_mini.rs) | An isolated test verified persistence across restarts, Wake Mini, and hiding an already visible Mini on switching modes. Dismissal by clicking outside the window remains to be verified on a live desktop. |
-| Confetti cannon | Settings → General → Toys | macOS `38623` and `38863` | The Toys rollout hides the control. The patch enables the local control with its original defaults. [Toys patch](src/desktop_toys.rs) | v0.4.7. Off by default. The setting persisted after manual activation and a restart. The native command drew confetti after activation in an isolated desktop. |
-| Audio visualizer | Settings → General → Toys | macOS `38623` and `38863` | Uses the same Toys gate as Confetti cannon. The native audio permission check still applies. | v0.4.7. Off by default. The native setting persisted after manual activation and a restart. System audio capture requires macOS permission. The animation reacting to audio remains to be verified on a live desktop. |
-| Focus completed responses | Settings → Accessibility → Focus completed responses | macOS `38623` and `38863` | An accessibility rollout gates the control. The patch exposes selected options for local Codex. [Accessibility patch](src/desktop_accessibility.rs) | v0.4.7. In an open chat, an isolated test confirmed that focus moved from the composer to the start of the final reply on completion. The provider must return `phase: "final_answer"`. |
-| High contrast mode | Settings → Accessibility → High contrast mode | macOS `38623` and `38863` | Uses the accessibility patch and keeps the native System, On, and Off options. | v0.4.7. An isolated test changed the setting from System to On, confirmed it was saved, and observed six interface color values change. |
-| Reading focus | Settings → Accessibility → Reading focus | macOS `38623` and `38863` | Uses the accessibility patch and keeps the native reading range and controls. | v0.4.7. An isolated test verified Sentence mode and its passage navigation controls on a mock reply. |
-| Plain-language replies | Settings → Accessibility → Plain-language replies | macOS `38623` and `38863` | Uses the accessibility patch and keeps the original instruction for new replies. | v0.4.7. After enabling the setting, the mock Responses endpoint received the original plain-language instruction. |
-| Explain selected text | Settings → Accessibility → Explain selected text | macOS `38623` and `38863` | Uses the accessibility patch and keeps the original selection and explanation request. | v0.4.7. An isolated test dragged over reply text to expose the action. Clicking it sent the request and displayed the mock explanation in the native panel. |
+| Local project sections | Project sidebar menu → Section | macOS `33981`, `36969`, `38623`, `38863`, `39845` | Stock reads sections and menu access from the signed-in account. The patch uses a separate local preference. [Sections patch](src/sidebar_patch.rs) | Isolated tests confirmed that sections survive a restart and projects keep their own working directories. |
+| Spotlight search | Settings → Keyboard shortcuts, default `⌥K` | macOS `38623`, `38863`, `39845` | A rollout gates the search shortcut. The patch uses the native control when local Codex is available. [Shortcuts patch](src/desktop_shortcuts.rs) | The shortcut was visible in an isolated desktop. |
+| Region screenshots | Settings → Keyboard shortcuts, `⌃⇧4` for the current chat and `⌃⌥⇧4` for a new one | macOS `38623`, `38863`, `39845` | A separate rollout gates region screenshots. The shortcuts patch keeps the original capture and draft behavior. | Both controls were visible in an isolated desktop. Capture requires macOS screen recording permission. |
+| Appshots | Settings → Appshots, default both Command keys together | macOS `38623`, `38863`, `39845` | A rollout gates Appshots. The patch retains workspace policy and macOS permissions. [Appshots patch](src/desktop_actions.rs) | An isolated test saw the native tab and destination control and confirmed that a workspace denial takes precedence. Actual capture of the frontmost window remains to be verified. |
+| Blank new window | macOS menu bar → File → New Window | macOS `38623`, `38863`, `39845` | The File menu depends on the desktop multi-window gate. The patch adds a separate local availability signal. [Windows patch](src/desktop_windows.rs) | The native menu opened a blank home window in an isolated desktop. |
+| Open an existing chat in a new window | Chat title menu, Command-click the sidebar row, or command menu | macOS `38623`, `38863`, `39845` | A chat-window gate controls the title menu, sidebar, and command menu. The patch adds those controls for private local chats. | The sidebar and command menu opened the same existing local chat in an isolated desktop. |
+| Activity view | Sidebar bell | macOS `38623`, `38863`, `39845` | A rollout gates Activity. The patch enables the native view for local chats. [Activity patch](src/desktop_activity.rs) | The native list displayed a running local chat in an isolated desktop. |
+| On-demand Mini | Settings → Mini & Pets → Visibility → On demand | macOS `38623`, `38863`, `39845` | An on-demand rollout controls both the preference and overlay mode. The patch restores the setting and overlay state together. [Mini patch](src/desktop_mini.rs) | An isolated test verified persistence across restarts, Wake Mini, and hiding an already visible Mini on switching modes. Dismissal by clicking outside the window remains to be verified on a live desktop. |
+| Confetti cannon | Settings → General → Toys | macOS `38623`, `38863`, `39845` | The Toys rollout hides the control. The patch enables the local control with its original defaults. [Toys patch](src/desktop_toys.rs) | v0.4.7. Off by default. The setting persisted after manual activation and a restart. The native command drew confetti after activation in an isolated desktop. |
+| Audio visualizer | Settings → General → Toys | macOS `38623`, `38863`, `39845` | Uses the same Toys gate as Confetti cannon. The native audio permission check still applies. | v0.4.7. Off by default. The native setting persisted after manual activation and a restart. System audio capture requires macOS permission. The animation reacting to audio remains to be verified on a live desktop. |
+| Focus completed responses | Settings → Accessibility → Focus completed responses | macOS `38623`, `38863`, `39845` | An accessibility rollout gates the control. The patch exposes selected options for local Codex. [Accessibility patch](src/desktop_accessibility.rs) | v0.4.7. In an open chat, an isolated test confirmed that focus moved from the composer to the start of the final reply on completion. The provider must return `phase: "final_answer"`. |
+| High contrast mode | Settings → Accessibility → High contrast mode | macOS `38623`, `38863`, `39845` | Uses the accessibility patch and keeps the native System, On, and Off options. | v0.4.7. An isolated test changed the setting from System to On, confirmed it was saved, and observed six interface color values change. |
+| Reading focus | Settings → Accessibility → Reading focus | macOS `38623`, `38863`, `39845` | Uses the accessibility patch and keeps the native reading range and controls. | v0.4.7. An isolated test verified Sentence mode and its passage navigation controls on a mock reply. |
+| Plain-language replies | Settings → Accessibility → Plain-language replies | macOS `38623`, `38863`, `39845` | Uses the accessibility patch and keeps the original instruction for new replies. | v0.4.7. After enabling the setting, the mock Responses endpoint received the original plain-language instruction. |
+| Explain selected text | Settings → Accessibility → Explain selected text | macOS `38623`, `38863`, `39845` | Uses the accessibility patch and keeps the original selection and explanation request. | v0.4.7. An isolated test dragged over reply text to expose the action. Clicking it sent the request and displayed the mock explanation in the native panel. |
 
-### Other reviewed items (20)
+### Other reviewed items (21)
 
 | Feature | Audit status | Evidence or dependency |
 | --- | --- | --- |
-| GPT‑6.3 Astra and Persistent | Native model and reasoning support in `38863` | The configured Codex catalog supplies the model and its reasoning options. Persistent also depends on the native eligibility checks and provider runtime. |
+| GPT‑6.3 Astra and Persistent | Native model and reasoning support in `38863` and `39845` | The configured Codex catalog supplies the model and reasoning options. Persistent also depends on native eligibility checks and the provider runtime. The sleep countdown in `39845` reflects native runtime state. |
+| Project source filter | `39845` checks native ChatGPT capability | The original filter shows ChatGPT and local project options when ChatGPT projects are available. |
 | Plan mode | Available in the original app | The Plan action in the composer can switch to native Plan mode. |
 | Local automations | Configurable in the original app | Uses the original local automation policy and the `in_app_local_automation` configuration. |
 | Automatically organize chats | Requires the original sidebar prediction service | Reads account identity, custom sections, and rollout state to move new chats into matching sections. |
@@ -69,11 +71,11 @@ macOS build `38863` has **17 restored capabilities**. Multiple controls that per
 
 ## macOS
 
-Download `freedom-codex-v0.4.8-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.9-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.8-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.8-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.9-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.9-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -90,10 +92,10 @@ To install manually, run `./freedom-codex stage`, quit Codex, and run `./freedom
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.8-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.9-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.8-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.9-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'
@@ -119,23 +121,23 @@ Choose a tier under **Settings → General → Speed**. The menu reflects the ac
 
 ## GPT‑6.3 Astra through a gateway
 
-The desktop app reads the Codex-format endpoint configured as `model_catalog_url`. A gateway may return `gpt-6.3-astra` in `/v1/models` while its separate Codex catalog still lacks the model metadata. Add the official entry to the Codex catalog and make sure the requesting API key can route the model. Use `visibility: "list"` and a compatible bundled Codex version. Build `38863` bundles `0.177.1`, which meets this entry's minimum version of `0.177.0`. The gateway's catalog determines which speeds and reasoning levels are available. [OpenAI catalog update](https://github.com/openai/codex/pull/67276) · [Gateway catalog protocol](https://learn.chatgpt.com/docs/enterprise/roll-out-a-gateway)
+The desktop app reads the Codex-format endpoint configured as `model_catalog_url`. A gateway may return `gpt-6.3-astra` in `/v1/models` while its separate Codex catalog still lacks the model metadata. Add the official entry to the Codex catalog and make sure the requesting API key can route the model. Use `visibility: "list"` and a compatible bundled Codex version. Builds `38863` and `39845` bundle Codex `0.177.1` and `0.177.3` respectively. Both meet the Astra entry's `0.177.0` minimum. The gateway's catalog determines which speeds and reasoning levels are available. [OpenAI catalog update](https://github.com/openai/codex/pull/67276) · [Gateway catalog protocol](https://learn.chatgpt.com/docs/enterprise/roll-out-a-gateway)
 
 ## Local project sections
 
-On macOS builds `33981`, `36969`, `38623`, and `38863`, open a local project's sidebar menu and choose **New section…** under **Section** or **Move to section**. For example, create an `OPS` section and add other projects from the same menu. Each project keeps its own working directory and its chats.
+On macOS builds `33981`, `36969`, `38623`, `38863`, and `39845`, open a local project's sidebar menu and choose **New section…** under **Section** or **Move to section**. For example, create an `OPS` section and add other projects from the same menu. Each project keeps its own working directory and its chats.
 
 Codex normally uses the signed-in account to load custom sections and decide whether to show the menu. [sidebar_patch.rs](src/sidebar_patch.rs) modifies the menu, project placement, and section state in `webview.asar`. The desktop app saves sections for local folder projects in a dedicated on-device setting when using a custom provider.
 
 ## Local macOS shortcuts and windows
 
-In builds `38623` and `38863`, look in **Settings → Keyboard shortcuts** for Spotlight search and the commands that attach a screenshot selection to the current or a new chat. The defaults are `⌥K`, `⌃⇧4`, and `⌃⌥⇧4`, respectively. Each screenshot goes into the draft for you to send. macOS handles screen recording permissions, and the app checks whether the chat accepts images.
+In builds `38623`, `38863`, and `39845`, look in **Settings → Keyboard shortcuts** for Spotlight search and the commands that attach a screenshot selection to the current or a new chat. The defaults are `⌥K`, `⌃⇧4`, and `⌃⌥⇧4`, respectively. Each screenshot goes into the draft for you to send. macOS handles screen recording permissions, and the app checks whether the chat accepts images.
 
 [desktop_shortcuts.rs](src/desktop_shortcuts.rs) enables the controls for API key and sign-in-free configurations with access to local Codex. The app uses its existing shortcut handlers. Codex Cloud, mobile remote control, and connectors rely on their respective service authorizations. [Official feature availability](https://learn.chatgpt.com/docs/pricing#feature-availability)
 
 **Settings → Appshots** has controls for the frontmost-window capture shortcut and its destination. The default shortcut is pressing both Command keys at once. Appshots uses macOS screen recording and accessibility permissions and honors the workspace policy. [Appshots documentation](https://learn.chatgpt.com/docs/appshots)
 
-In builds `38623` and `38863`, separate rollout checks govern these controls. The patch restores the controls for API key and sign-in-free configurations with local Codex access and uses the existing native handlers.
+In builds `38623`, `38863`, and `39845`, separate rollout checks govern these controls. The patch restores the controls for API key and sign-in-free configurations with local Codex access and uses the existing native handlers.
 
 - **Multiple windows**. Use macOS **File → New Window** to open a blank home window. Open the existing local chat through its title menu, by Command-clicking its sidebar row, or through **Open in new window** in the command menu. [Windows patch](src/desktop_windows.rs)
 - **Activity**. Open Activity from the sidebar bell to see unread chats, active chats, and chats waiting for a response on the current machine. [Activity patch](src/desktop_activity.rs)
@@ -145,6 +147,7 @@ In builds `38623` and `38863`, separate rollout checks govern these controls. Th
 
 The tool identifies supported builds by their official file fingerprints, patches the JavaScript for the speed menu and saved tiers, and recomputes ASAR integrity digests. On macOS it updates app metadata and applies local ad-hoc signing. On Windows it updates the embedded archive digests in the standalone copy's `ChatGPT.exe`.
 
+- v0.4.9 reuses the speed rules on macOS build `39845` and updates the assets and references for the sidebar, shortcuts, windows, Activity, and Mini. Verification covers archive integrity, the generated JavaScript, and the browser helper's official signature.
 - v0.4.8 updates 35 JavaScript resources on macOS build `38863` to port the existing controls and restore an additional provider-scoped speed request path. The patch updates both archive digests. The stock and patched copies of `Codex (Aperitif)` pass official signature verification and have the same executable SHA-256. An isolated install and rollback restored the stock signature and ASAR fingerprints.
 - Isolated desktop tests on `38863` verified section persistence and project paths across restart, three shortcut controls, Appshots settings, separate windows, Activity, Mini wake and preference persistence, both Toys controls, all five accessibility settings, and in-app browser navigation. Astra appeared in the native picker with the gateway's catalog, and a mock request with Fast configured included `service_tier: "priority"`. Screenshots and system audio capture require macOS permissions. The Chrome extension and agent bridge use original authorizations.
 - v0.4.7 restores Toys and accessibility controls on macOS build `38623` while retaining local permissions and native settings behavior. Isolated checks compared against stock, confirmed Toys persistence after restart, drew confetti, and exercised all five accessibility settings. The same build passed regression checks for local sections, native windows, Activity, Mini restart and wake, browser navigation to a local page, and the Fast request tier. [Toys patch](src/desktop_toys.rs) · [Accessibility patch](src/desktop_accessibility.rs)

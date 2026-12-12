@@ -3,17 +3,21 @@
 use anyhow::Result;
 
 use crate::asar::Archive;
-use crate::desktop_assets::DesktopAssets;
+use crate::desktop_assets::{DesktopAssets, PublisherLayout};
 
-const PUBLISH_NATIVE_MENU: &[(&str, &str)] = &[(
-    r#"finally{(0,r._)(e)}},[X]),(0,h.useEffect)(()=>{d||ey.isLoading||eb.isLoading"#,
-    concat!(
-        r#"finally{(0,r._)(e)}},[X]),"#,
-        r#"(0,h.useEffect)(()=>{if(!i&&"loading"!==B.status)"#,
-        r#"(0,nI.r)(m.appServices?.desktopApplication?.setFeatures({localCodexNewWindow:localDesktopShortcuts}))},"#,
-        r#"[i,B.status,localDesktopShortcuts]),(0,h.useEffect)(()=>{d||ey.isLoading||eb.isLoading"#,
-    ),
-)];
+macro_rules! publish_native_menu {
+    ($observe:literal) => {
+        &[(
+            r#"finally{(0,r._)(e)}},[X]),(0,h.useEffect)(()=>{d||ey.isLoading||eb.isLoading"#,
+            concat!(
+                r#"finally{(0,r._)(e)}},[X]),"#,
+                r#"(0,h.useEffect)(()=>{if(!i&&"loading"!==B.status)(0,"#, $observe,
+                r#".r)(m.appServices?.desktopApplication?.setFeatures({localCodexNewWindow:localDesktopShortcuts}))},"#,
+                r#"[i,B.status,localDesktopShortcuts]),(0,h.useEffect)(()=>{d||ey.isLoading||eb.isLoading"#,
+            ),
+        )]
+    };
+}
 
 const NATIVE_MENU_AVAILABILITY: &[(&str, &str)] = &[
     (
@@ -136,8 +140,12 @@ pub(crate) fn add_renderer_replacements(
     assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
+    let publisher: &[(&str, &str)] = match assets.publisher_layout {
+        PublisherLayout::Build38623 => publish_native_menu!("nI"),
+        PublisherLayout::Build39845 => publish_native_menu!("n_"),
+    };
     for (file, edits) in [
-        (assets.publisher, PUBLISH_NATIVE_MENU),
+        (assets.publisher, publisher),
         (
             "webview/assets/async/510451.b4b4995802.js",
             SIDEBAR_MODIFIER_CLICK,
