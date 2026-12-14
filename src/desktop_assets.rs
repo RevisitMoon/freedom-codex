@@ -4,6 +4,7 @@
 pub(crate) enum PublisherLayout {
     Build38623,
     Build39845,
+    Build40556,
 }
 
 pub(crate) struct DesktopAssets {
@@ -53,6 +54,17 @@ impl DesktopAssets {
                 activity_view: "webview/assets/async/944155.e46d171c5f.js",
                 native_menu_availability: ".vite/build/early-bootstrap-868-440a2c053089a051.js",
                 native_menu: ".vite/build/early-bootstrap-916-154008c1c4a0eeaa.js",
+            }),
+            "40556" => Some(Self {
+                layout: "webview/assets/async/448563.52dbe3f1e8.js",
+                publisher: "webview/assets/async/925098.04bcbc9e79.js",
+                publisher_layout: PublisherLayout::Build40556,
+                keyboard_settings: "webview/assets/async/323384.478d3886aa.js",
+                keyboard_and_pets_settings: "webview/assets/async/905476.cfff78f9ec.js",
+                command_palette: "webview/assets/async/398180.3d596cf765.js",
+                activity_view: "webview/assets/async/944155.e46d171c5f.js",
+                native_menu_availability: ".vite/build/early-bootstrap-868-e980d0acd4017e78.js",
+                native_menu: ".vite/build/early-bootstrap-916-d7f9461fabeceed4.js",
             }),
             _ => None,
         }

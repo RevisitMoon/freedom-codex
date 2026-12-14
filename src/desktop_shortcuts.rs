@@ -6,10 +6,11 @@ use crate::asar::Archive;
 use crate::desktop_assets::{DesktopAssets, PublisherLayout};
 
 macro_rules! publisher_edits {
-    ($rollout:literal, $platform:literal, $screenshot:literal) => {
+    ($rollout:literal, $platform:literal, $screenshot:literal, $spotlight:literal, $policy:literal) => {
         &[(
             concat!(
-                "eD=(0,",
+                $spotlight,
+                "=(0,",
                 $rollout,
                 r#".Zj)("3009531526"),"#,
                 $screenshot,
@@ -20,8 +21,11 @@ macro_rules! publisher_edits {
             concat!(
                 r#"localDesktopShortcuts="darwin"===(0,"#,
                 $platform,
-                r#".$M)()&&!i&&("apikey"===n||null==n&&!1===s)&&"allowed"===B.status,"#,
-                "eD=(0,",
+                r#".$M)()&&!i&&("apikey"===n||null==n&&!1===s)&&"allowed"==="#,
+                $policy,
+                ".status,",
+                $spotlight,
+                "=(0,",
                 $rollout,
                 r#".Zj)("3009531526")||localDesktopShortcuts,"#,
                 $screenshot,
@@ -63,8 +67,9 @@ pub(crate) fn add_replacements(
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
     let publisher = match assets.publisher_layout {
-        PublisherLayout::Build38623 => publisher_edits!("eU", "ny", "eF"),
-        PublisherLayout::Build39845 => publisher_edits!("eF", "nb", "eU"),
+        PublisherLayout::Build38623 => publisher_edits!("eU", "ny", "eF", "eD", "B"),
+        PublisherLayout::Build39845 => publisher_edits!("eF", "nb", "eU", "eD", "B"),
+        PublisherLayout::Build40556 => publisher_edits!("eF", "nb", "eB", "eU", "q"),
     };
     archive.add_javascript_edits(assets.publisher, publisher, replacements)?;
     for (path, edits) in [

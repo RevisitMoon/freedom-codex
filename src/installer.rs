@@ -1,5 +1,6 @@
 //! 管理 App 补丁的发布、安装记录和原子回退。
 
+use std::collections::HashMap;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::ErrorKind;
@@ -59,6 +60,7 @@ impl Backup {
             "38623" => key.push_str("-v0.4.7"),
             "38863" => key.push_str("-v0.4.8"),
             "39845" => key.push_str("-v0.4.9"),
+            "40556" => key.push_str("-v0.4.10"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -203,8 +205,7 @@ pub(crate) fn status(app: &Path) -> Result<()> {
         identity.identifier, identity.version, identity.build
     );
     let Some(build) = identity.supported() else {
-        println!("Unsupported version.");
-        return Ok(());
+        bail!("Unsupported version.");
     };
 
     let stock = build.stock_fingerprint();
@@ -244,7 +245,7 @@ pub(crate) fn status(app: &Path) -> Result<()> {
             "Recognized earlier repair. Restore its original App before installing this version."
         );
     } else {
-        println!("Unrecognized archive fingerprint. No installation is supported on this copy.");
+        bail!("Unrecognized archive fingerprint. No installation is supported on this copy.");
     }
     println!("ASAR fingerprint (SHA-256): {digest}");
     Ok(())
@@ -401,17 +402,21 @@ fn activate(
         verify_expected_bundle(bundle, &actual, expected, &stock)?;
     }
 
-    // 运行中的 node_repl 只在其包内资源逐字节相同时允许保留。
-    let native_tools = Command::new("/usr/bin/diff")
-        .arg("-qr")
-        .arg(app.join(NATIVE_TOOLS))
-        .arg(alternate.join(NATIVE_TOOLS))
-        .status()
-        .context("Compare the Computer Use resources")?;
-    ensure!(
-        native_tools.success(),
-        "Computer Use resources differ between the two App bundles."
-    );
+    // 跨交换保留的浏览器工具及其子进程必须使用完全相同的资源。
+    for resource in [NATIVE_TOOLS, "Contents/Resources/codex-cli"] {
+        let left = app.join(resource);
+        let right = alternate.join(resource);
+        if resource != NATIVE_TOOLS && !left.try_exists()? && !right.try_exists()? {
+            continue;
+        }
+        let same = Command::new("/usr/bin/diff")
+            .arg("-qr")
+            .arg(left)
+            .arg(right)
+            .status()
+            .with_context(|| format!("Compare {resource}"))?;
+        ensure!(same.success(), "App bundles differ in {resource}.");
+    }
     require_stopped(app)?;
     require_stopped(alternate)?;
 
@@ -454,22 +459,65 @@ fn require_real_dir(path: &Path) -> Result<()> {
 
 fn require_stopped(app: &Path) -> Result<()> {
     let listing = Command::new("/bin/ps")
-        .args(["-axo", "comm="])
+        .args(["-axo", "pid=,ppid=,comm="])
         .output()
         .context("Read running process paths")?;
     ensure!(
         listing.status.success(),
         "Could not inspect running processes."
     );
-    let retained = app.join("Contents/Resources/cua_node/bin/node_repl");
-    for row in listing.stdout.split(|byte| *byte == b'\n') {
-        let executable = Path::new(OsStr::from_bytes(row.trim_ascii()));
-        if executable.starts_with(app) && executable != retained {
-            bail!(
-                "Quit the selected App before swapping bundles: {}",
-                app.display()
-            );
+    check_processes(app, &listing.stdout)
+}
+
+fn split_process_id(row: &[u8]) -> Result<(&[u8], &[u8])> {
+    let end = row
+        .iter()
+        .position(u8::is_ascii_whitespace)
+        .context("Missing process field")?;
+    let (id, tail) = row.split_at(end);
+    ensure!(
+        !id.is_empty() && id.iter().all(u8::is_ascii_digit),
+        "Invalid process ID"
+    );
+    Ok((id, tail.trim_ascii_start()))
+}
+
+/// 仅允许独立浏览器宿主及它启动的两级工具链继续运行。
+fn check_processes(app: &Path, listing: &[u8]) -> Result<()> {
+    let mut processes = HashMap::new();
+    for row in listing
+        .split(|byte| *byte == b'\n')
+        .filter(|r| !r.is_empty())
+    {
+        let fields = row.trim_ascii();
+        let (pid, rest) = split_process_id(fields)?;
+        let (parent, command) = split_process_id(rest)?;
+        processes.insert(pid, (parent, Path::new(OsStr::from_bytes(command))));
+    }
+    let host = app.join("Contents/Resources/cua_node/bin/node_repl");
+    let cli = app.join("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex");
+    let node = app.join("Contents/Resources/cua_node/bin/node");
+    for &(parent, executable) in processes.values() {
+        if !executable.starts_with(app) || executable == host {
+            continue;
         }
+        if let Some(&(grandparent, owner)) = processes.get(parent) {
+            if executable == cli && owner == host {
+                continue;
+            }
+            if executable == node
+                && owner == cli
+                && processes
+                    .get(grandparent)
+                    .is_some_and(|(_, path)| *path == host)
+            {
+                continue;
+            }
+        }
+        bail!(
+            "Quit the selected App before swapping bundles: {}",
+            app.display()
+        );
     }
     Ok(())
 }
@@ -573,6 +621,20 @@ mod tests {
     use super::*;
     use crate::app::BUNDLE_IDENTIFIER;
     use std::fs;
+
+    #[test]
+    fn only_browser_owned_workers_survive_swap() {
+        let app = Path::new("/Test App.app");
+        let host = "  1  0 /Test App.app/Contents/Resources/cua_node/bin/node_repl\n";
+        let cli =
+            "2 1 /Test App.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex\n";
+        let node = "3 2 /Test App.app/Contents/Resources/cua_node/bin/node\n";
+        assert!(check_processes(app, format!("{node}{cli}{host}").as_bytes()).is_ok());
+        assert!(check_processes(app, cli.as_bytes()).is_err());
+        assert!(check_processes(app, node.as_bytes()).is_err());
+        assert!(check_processes(app, b"4 1 /Test App.app/Contents/MacOS/ChatGPT").is_err());
+        assert!(check_processes(app, b"invalid").is_err());
+    }
 
     #[test]
     fn backup_keeps_existing_receipt_format_and_rejects_other_builds() -> Result<()> {
@@ -680,6 +742,7 @@ mod tests {
             ("26.1209.21633", "38623", "v0.4.7"),
             ("26.1209.22210", "38863", "v0.4.8"),
             ("26.1209.32027", "39845", "v0.4.9"),
+            ("26.1209.41427", "40556", "v0.4.10"),
         ] {
             let backup = test_backup(&app, version, number)?;
             assert_eq!(

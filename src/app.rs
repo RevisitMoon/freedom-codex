@@ -38,7 +38,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 7] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 8] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -86,6 +86,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 7] = [
         number: "39845",
         app_sha256: "cc92cc408fe7eb08473d5e2216df9ff787ff882aadd406f4691378a9264ba9d0",
         webview_sha256: Some("20ec22a75d2fd7fee6a13358617716437887a77d1f9dfb48c1615d561db40947"),
+        renderer: RendererLayout::Build38863,
+    },
+    SupportedBuild {
+        version: "26.1209.41427",
+        number: "40556",
+        app_sha256: "5263f5ab0f2f08a8648e47b3b80adeada62d7718b75d894d4cca9b9044e5e86e",
+        webview_sha256: Some("a2f3c118a012a47870f97351c6d2375cdceff0c477a45e439a3bca4814cb11e1"),
         renderer: RendererLayout::Build38863,
     },
 ];

@@ -118,9 +118,26 @@ pub(crate) fn add_replacements(
     assets: &DesktopAssets,
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    let overlay = match assets.publisher_layout {
+    let overlay: &[(&str, &str)] = match assets.publisher_layout {
         PublisherLayout::Build38623 => overlay_edits!("ci", "nN", "ny", "nI"),
         PublisherLayout::Build39845 => overlay_edits!("cl", "nL", "nb", "n_"),
+        PublisherLayout::Build40556 => &[
+            (
+                "ef=(0,O.Ul)(cl.QZ),em=(0,O.Ul)(nL.Dc)",
+                concat!(
+                    "ef=(0,O.Ul)(cl.QZ),",
+                    r#"localMiniOnDemand="enabled"===ef&&"darwin"===(0,nb.$M)()&&"allowed"===q.status&&!i&&("apikey"===n||null==n&&!1===s),"#,
+                    "em=(0,O.Ul)(nL.Dc)",
+                ),
+            ),
+            (
+                r#"u||"loading"===ef||(0,n_.r)(m.appServices?.desktopApplication?.restoreOverlay({onDemandEnabled:N,petsEnabled:"enabled"===ef}))},[N,u,ef]"#,
+                concat!(
+                    r#"u&&!localMiniOnDemand||"loading"===ef||(0,n_.r)(m.appServices?.desktopApplication?."#,
+                    r#"restoreOverlay({onDemandEnabled:N||localMiniOnDemand,petsEnabled:"enabled"===ef}))},[N,u,ef,localMiniOnDemand]"#,
+                ),
+            ),
+        ],
     };
     archive.add_javascript_edits(assets.publisher, overlay, replacements)?;
     for (path, edits) in [

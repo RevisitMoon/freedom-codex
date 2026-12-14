@@ -82,17 +82,31 @@ require_proxy_ready() {
         configure_proxy_launcher
         "$proxy_executable" --check ||
             fail "The anyProxy preflight failed before the App was quit."
+        print -r -- "Launcher preflight passed."
     fi
 }
 
 bundle_processes() {
-    /bin/ps -axo pid=,comm= | /usr/bin/awk -v bundle="$app/" '
+    /bin/ps -axo pid=,ppid=,comm= | /usr/bin/awk -v bundle="$app/" '
         {
+            parent[$1] = $2
             row = $0
-            sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", row)
+            sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", row)
             sub(/[[:space:]]+$/, "", row)
-            if (index(row, bundle) == 1 && row != bundle "Contents/Resources/cua_node/bin/node_repl")
-                print
+            command[$1] = row
+        }
+        END {
+            host = bundle "Contents/Resources/cua_node/bin/node_repl"
+            cli = bundle "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+            node = bundle "Contents/Resources/cua_node/bin/node"
+            for (pid in command) {
+                row = command[pid]
+                if (index(row, bundle) != 1 || row == host) continue
+                owner = parent[pid]
+                if (row == cli && command[owner] == host) continue
+                if (row == node && command[owner] == cli && command[parent[owner]] == host) continue
+                print pid, row
+            }
         }
     '
 }
@@ -113,15 +127,19 @@ main_pid() {
     ' <<< "$process_list"
 }
 
-process_uses_proxy() {
-    local process_arguments proxy_argument='(^|[[:space:]])--proxy-server=[^[:space:]]+'
+contains_proxy_flag() {
+    local proxy_argument='(^|[[:space:]])--proxy-server=[^[:space:]]+'
+    [[ "$1" =~ $proxy_argument ]]
+}
+
+has_proxy_flag() {
+    local process_arguments
     process_arguments="$(/bin/ps -ww -p "$1" -o args=)" || return 1
-    [[ "$process_arguments" =~ $proxy_argument ]]
+    contains_proxy_flag "$process_arguments"
 }
 
 quit_app() {
-    /usr/bin/osascript -l JavaScript - "$bundle_identifier" "$app" <<'JXA' ||
-        fail "macOS could not request a graceful quit of $app."
+    if ! /usr/bin/osascript -l JavaScript - "$bundle_identifier" "$app" <<'JXA'
 ObjC.import("AppKit");
 function run(args) {
     const [identifier, path] = args;
@@ -134,6 +152,9 @@ function run(args) {
     }
 }
 JXA
+    then
+        fail "macOS could not request a graceful quit of $app."
+    fi
     local processes
     for wait_attempt in {1..25}; do
         processes="$(bundle_processes)" || fail "Could not inspect running App processes."
@@ -180,12 +201,13 @@ relaunch_app() {
     for wait_attempt in {1..25}; do
         pid="$(main_pid; exit $?)" || return 1
         if [[ -n "$pid" ]]; then
+            relaunched_pid="$pid"
             if [[ -z "$proxy_launcher" ]]; then
                 print -r -- "App relaunched (PID $pid)."
                 return 0
             fi
-            if process_uses_proxy "$pid"; then
-                print -r -- "App relaunched with the Electron proxy flag (PID $pid)."
+            if has_proxy_flag "$pid"; then
+                print -r -- "App relaunched via selected launcher (PID $pid). Proxy flag present. Traffic unverified."
                 return 0
             fi
             print -u2 -r -- "The App launched without the Electron proxy flag."
@@ -212,26 +234,33 @@ finish_worker() {
     /bin/launchctl remove "$job" 2>/dev/null || true
 }
 
-already_using_proxy() {
+running_with_proxy_flag() {
     local pid
     pid="$(main_pid)" || return 1
-    [[ -n "$pid" ]] && process_uses_proxy "$pid"
+    [[ -n "$pid" ]] && has_proxy_flag "$pid"
 }
 
 relaunch_after_install() {
     phase=relaunch
     recover=0
     relaunch_app || fail "Could not verify relaunch through ${proxy_launcher:-$app}."
+    phase=verify-relaunch
+    require_same_app
+    local confirmed_state
+    confirmed_state="$("$installer" --app "$app" status)" || fail "Failed to verify the relaunched App."
+    patch_is_current "$confirmed_state" || fail "The active App changed during relaunch."
+    [[ -n "$relaunched_pid" && "$(main_pid)" == "$relaunched_pid" ]] ||
+        fail "The relaunched App exited or restarted during verification."
     phase=complete
 }
 
 restart_patched_with_proxy() {
-    if [[ -z "$proxy_launcher" ]] || already_using_proxy; then
+    require_proxy_ready
+    if [[ -z "$proxy_launcher" ]] || running_with_proxy_flag; then
         phase=complete
         return 0
     fi
 
-    require_proxy_ready
     require_same_app
     recover=1
     wait_or_quit_app
@@ -295,6 +324,11 @@ install_worker() {
     relaunch_after_install
 }
 
+# Allow the regression script to load the checks without running the installer.
+if [[ "$ZSH_EVAL_CONTEXT" == *:file ]]; then
+    return 0
+fi
+
 if [[ "${1:-}" == --worker ]]; then
     shift
     (( $# == 10 )) || fail "Invalid installation worker arguments."
@@ -351,12 +385,11 @@ if patch_is_current "$active_state"; then
     if [[ -z "$proxy_launcher" ]]; then
         exit 0
     fi
-    configure_proxy_launcher
-    if already_using_proxy; then
-        print -r -- "The patched App is already running with the Electron proxy flag."
+    require_proxy_ready
+    if running_with_proxy_flag; then
+        print -r -- "Existing App retained. Proxy flag present. Launcher origin and traffic unverified."
         exit 0
     fi
-    require_proxy_ready
 else
     require_installable_state "$active_state"
     require_proxy_ready

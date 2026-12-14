@@ -240,11 +240,6 @@ const SECTION_STATE_38623: &[(&str, &str)] = &[
         "sO:ei,tS:eg,uW:ea,uu:et,w7:eo,yY:el",
         "sO:ei,tS:eg,uW:ea,uu:et,w7:eo,x_:rejectNonlocalSectionItem,yY:el",
     ),
-    // The sidebar now computes section visibility in the shared layout module.
-    (
-        "r=n?t(N.W):null,i=null==r?void 0:n?.hiddenCustomByAccount",
-        "r=n?t(N.L):null,i=null==r?void 0:n?.hiddenCustomByAccount",
-    ),
     PIN_UNDO,
     PIN_UNDO_RESTORE,
 ];
@@ -553,12 +548,39 @@ pub(crate) fn add_replacements(
             MENU_EDITS_38623,
             Some(("925098.0c15dd9d53.js", SIDEBAR_VIEW_EDITS_39845)),
         ),
+        "40556" => (
+            "448563.52dbe3f1e8.js",
+            SECTION_STATE_38623,
+            MENU_EDITS_38623,
+            Some(("925098.04bcbc9e79.js", SIDEBAR_VIEW_EDITS_39845)),
+        ),
         _ => bail!("Unsupported sidebar build {build_number}"),
     };
+    if sidebar_view.is_some() {
+        let visibility = match build_number {
+            "40556" => (
+                "r=n?t(k.W):null,i=null==r?void 0:n?.hiddenCustomByAccount",
+                "r=n?t(k.L):null,i=null==r?void 0:n?.hiddenCustomByAccount",
+            ),
+            _ => (
+                "r=n?t(N.W):null,i=null==r?void 0:n?.hiddenCustomByAccount",
+                "r=n?t(N.L):null,i=null==r?void 0:n?.hiddenCustomByAccount",
+            ),
+        };
+        archive.add_javascript_edits(
+            &format!("webview/assets/async/{sidebar}"),
+            &[visibility],
+            replacements,
+        )?;
+    }
     for (file, edits) in std::iter::once((sidebar, state))
         .chain(menus.iter().copied())
         .chain(sidebar_view)
     {
+        let file = match (build_number, file) {
+            ("40556", "316911.5e4f684c01.js") => "316911.1bf9afb2b8.js",
+            _ => file,
+        };
         let path = format!("webview/assets/async/{file}");
         archive.add_javascript_edits(&path, edits, replacements)?;
     }

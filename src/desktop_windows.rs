@@ -143,6 +143,14 @@ pub(crate) fn add_renderer_replacements(
     let publisher: &[(&str, &str)] = match assets.publisher_layout {
         PublisherLayout::Build38623 => publish_native_menu!("nI"),
         PublisherLayout::Build39845 => publish_native_menu!("n_"),
+        PublisherLayout::Build40556 => &[(
+            "},[Z]),(0,h.useEffect)(()=>{u||eb.isLoading||ex.isLoading",
+            concat!(
+                r#"},[Z]),(0,h.useEffect)(()=>{if(!i&&"loading"!==q.status)(0,n_.r)("#,
+                "m.appServices?.desktopApplication?.setFeatures({localCodexNewWindow:localDesktopShortcuts}))},",
+                "[i,q.status,localDesktopShortcuts]),(0,h.useEffect)(()=>{u||eb.isLoading||ex.isLoading",
+            ),
+        )],
     };
     for (file, edits) in [
         (assets.publisher, publisher),
