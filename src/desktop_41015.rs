@@ -6,6 +6,7 @@ type Edits = &'static [(&'static str, &'static str)];
 type Resources = &'static [(&'static str, Edits)];
 
 pub(crate) fn apply(
+    build: &str,
     renderer: &Archive,
     renderer_edits: &mut Vec<(String, Vec<u8>)>,
     main: &Archive,
@@ -22,7 +23,11 @@ pub(crate) fn apply(
         ACTIVITY,
     ] {
         for (path, edits) in resources {
-            renderer.add_javascript_edits(path, edits, renderer_edits)?;
+            match build {
+                "41015" => renderer.add_javascript_edits(path, edits, renderer_edits)?,
+                "41890" => crate::desktop_41890::apply(renderer, path, edits, renderer_edits)?,
+                _ => anyhow::bail!("没有匹配的桌面资源布局 {build}"),
+            }
         }
     }
     for (path, edits) in NATIVE_MENU {
@@ -712,6 +717,40 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn build_41890_merges_click_handlers_without_losing_edits() {
+        use crate::desktop_41890::{adapt, resource};
+        let mut files = HashSet::new();
+        let mut changed = HashSet::new();
+        let mut seen = HashSet::new();
+        let mut variants = 0;
+        for resources in [
+            SPEED,
+            LOCAL_ACCESS,
+            DESKTOP,
+            MINI,
+            SECTIONS,
+            PLACEMENT,
+            WINDOWS,
+            ACTIVITY,
+        ] {
+            for &(source, edits) in resources {
+                let path = resource(source);
+                files.insert(path);
+                if path != source {
+                    changed.insert(source);
+                }
+                for &edit in edits {
+                    let (before, after) = adapt(edit);
+                    variants += usize::from(before != edit.0);
+                    assert_ne!(before, after);
+                    assert!(seen.insert((path, before)), "重复的匹配项 {path}");
+                }
+            }
+        }
+        assert_eq!((files.len(), changed.len(), variants), (27, 14, 9));
     }
 
     #[test]

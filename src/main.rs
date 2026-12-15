@@ -13,6 +13,8 @@ mod asar;
 #[cfg(unix)]
 mod desktop_41015;
 #[cfg(unix)]
+mod desktop_41890;
+#[cfg(unix)]
 mod desktop_accessibility;
 #[cfg(unix)]
 mod desktop_actions;

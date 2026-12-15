@@ -38,7 +38,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 9] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 10] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -100,6 +100,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 9] = [
         number: "41015",
         app_sha256: "51a569e4bc9be31730acab40f443b1898481d5dce136a3897176fe953a738773",
         webview_sha256: Some("1e1290b835735baed2759f63a8c9deaacf1d25755ce2c1a8babe89abecec3917"),
+        renderer: RendererLayout::Build41015,
+    },
+    SupportedBuild {
+        version: "26.1212.32238",
+        number: "41890",
+        app_sha256: "2039e630e0478e900e0a8ae00306ef03118d775a2092292279ca840ebbe6f8ca",
+        webview_sha256: Some("235a93bc547bab5673e3a369c3ddf5c8d88f3e2315e4e980a76c7419edcd8eae"),
         renderer: RendererLayout::Build41015,
     },
 ];
@@ -241,6 +248,7 @@ impl PreparedPatch {
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
         if build.renderer == RendererLayout::Build41015 {
             crate::desktop_41015::apply(
+                build.number,
                 renderer_archive,
                 &mut renderer_edits,
                 &main,

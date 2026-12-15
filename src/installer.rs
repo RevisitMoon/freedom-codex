@@ -64,6 +64,7 @@ impl Backup {
             "39845" => key.push_str("-v0.4.9"),
             "40556" => key.push_str("-v0.4.10"),
             "41015" => key.push_str("-v0.4.12"),
+            "41890" => key.push_str("-v0.4.13"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -754,6 +755,7 @@ mod tests {
             ("26.1209.32027", "39845", "v0.4.9"),
             ("26.1209.41427", "40556", "v0.4.10"),
             ("26.1212.21740", "41015", "v0.4.12"),
+            ("26.1212.32238", "41890", "v0.4.13"),
         ] {
             let backup = test_backup(&app, version, number)?;
             assert_eq!(
