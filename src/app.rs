@@ -38,7 +38,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 8] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 9] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -94,6 +94,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 8] = [
         app_sha256: "5263f5ab0f2f08a8648e47b3b80adeada62d7718b75d894d4cca9b9044e5e86e",
         webview_sha256: Some("a2f3c118a012a47870f97351c6d2375cdceff0c477a45e439a3bca4814cb11e1"),
         renderer: RendererLayout::Build38863,
+    },
+    SupportedBuild {
+        version: "26.1212.21740",
+        number: "41015",
+        app_sha256: "51a569e4bc9be31730acab40f443b1898481d5dce136a3897176fe953a738773",
+        webview_sha256: Some("1e1290b835735baed2759f63a8c9deaacf1d25755ce2c1a8babe89abecec3917"),
+        renderer: RendererLayout::Build41015,
     },
 ];
 
@@ -232,7 +239,14 @@ impl PreparedPatch {
             sidebar_patch::add_replacements(renderer_archive, build.number, &mut renderer_edits)?;
         }
         let mut main_edits = vec![host_replacement(&main, build.renderer)?];
-        if let Some(assets) = DesktopAssets::for_build(build.number) {
+        if build.renderer == RendererLayout::Build41015 {
+            crate::desktop_41015::apply(
+                renderer_archive,
+                &mut renderer_edits,
+                &main,
+                &mut main_edits,
+            )?;
+        } else if let Some(assets) = DesktopAssets::for_build(build.number) {
             desktop_actions::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
             desktop_shortcuts::add_replacements(renderer_archive, &assets, &mut renderer_edits)?;
             desktop_windows::add_renderer_replacements(

@@ -237,6 +237,21 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
     ] {
         codesign(&component, ["--verify", "--strict", OPENAI_REQUIREMENT])?;
     }
+    if plist.get("CFBundleVersion").and_then(Value::as_string) == Some("41015") {
+        let resources = app.join("Contents/Resources");
+        ensure!(
+            fs::read_link(resources.join("Hyperdrive.app"))? == Path::new("Skydive.app"),
+            "Skydive 应用链接异常。"
+        );
+        let skydive = resources.join("Skydive.app");
+        for path in [
+            skydive.join("Contents/SharedSupport/SkydiveHelper.app"),
+            skydive,
+        ] {
+            ensure!(!path.is_symlink(), "Skydive 签名组件路径异常。");
+            codesign(&path, ["--verify", "--strict", OPENAI_REQUIREMENT])?;
+        }
+    }
     if preserves_aperitif(&plist) {
         codesign(
             &electron.join("Helpers").join(APERITIF_NAME),
@@ -249,7 +264,7 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
 fn preserves_aperitif(plist: &Dictionary) -> bool {
     matches!(
         plist.get("CFBundleVersion").and_then(Value::as_string),
-        Some("36969" | "38623" | "38863" | "39845" | "40556")
+        Some("36969" | "38623" | "38863" | "39845" | "40556" | "41015")
     )
 }
 

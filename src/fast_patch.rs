@@ -76,12 +76,17 @@ pub(crate) enum RendererLayout {
     Build38623,
     #[cfg(unix)]
     Build38863,
+    #[cfg(unix)]
+    Build41015,
 }
 
 impl RendererLayout {
     fn includes_queued_tier(self) -> bool {
         #[cfg(unix)]
-        if matches!(self, Self::Build36969 | Self::Build38623 | Self::Build38863) {
+        if matches!(
+            self,
+            Self::Build36969 | Self::Build38623 | Self::Build38863 | Self::Build41015
+        ) {
             return true;
         }
         self == Self::Build33981
@@ -289,6 +294,8 @@ pub(crate) fn renderer_replacements(
             &SETTINGS_CHUNKS_38623,
         ),
         #[cfg(unix)]
+        RendererLayout::Build41015 => (&[], &[], 785732, &[]),
+        #[cfg(unix)]
         RendererLayout::Build38863 => (
             &ACCESS_CHUNKS_38863,
             &REQUEST_CHUNKS_38863,
@@ -360,6 +367,8 @@ pub(crate) fn host_replacement(
         RendererLayout::Build38623 => MAIN_HOST_38623,
         #[cfg(unix)]
         RendererLayout::Build38863 => MAIN_HOST_38863,
+        #[cfg(unix)]
+        RendererLayout::Build41015 => ".vite/build/app-server-host-525-4e1bd219c5848b40.js",
         _ => MAIN_HOST,
     };
     let rule = FastRule::SavedTier;
