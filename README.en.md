@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English
 
-Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. v0.4.11 brings all 18 restored controls to macOS build `41015`. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
+Freedom Codex patches a local installation of the official Codex desktop app. It enables native speed tier selection with custom API providers. On supported macOS builds, it also enables sidebar sections for local projects while signed out of ChatGPT. v0.4.12 brings all 18 restored controls to macOS build `41015`. Download the tool and its SHA-256 checksum for Windows x64 or Apple Silicon macOS from [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases).
 
 ## Supported versions
 
@@ -81,11 +81,11 @@ For `41015`, see the [desktop patch](src/desktop_41015.rs). The other links in t
 
 ## macOS
 
-Download `freedom-codex-v0.4.11-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
+Download `freedom-codex-v0.4.12-macos-arm64.tar.gz` and its `.sha256` file into the same directory.
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.11-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.11-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.12-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.12-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -106,10 +106,10 @@ If the installer reports `Processes still using the selected App`, check which f
 
 ## Windows
 
-Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.11-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
+Install Codex through the Microsoft Store or the official MSIX. Download `freedom-codex-v0.4.12-windows-x64.zip` and its `.sha256` file, then run these PowerShell commands from the download directory.
 
 ```powershell
-$archive = 'freedom-codex-v0.4.11-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.12-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 verification failed'
@@ -161,6 +161,7 @@ In builds `38623`, `38863`, `39845`, `40556`, and `41015`, separate rollout chec
 
 The tool identifies supported builds by their official file fingerprints, patches the JavaScript for the speed menu and saved tiers, and recomputes ASAR integrity digests. On macOS it updates app metadata and applies local ad-hoc signing. On Windows it updates the embedded archive digests in the standalone copy's `ChatGPT.exe`.
 
+- v0.4.12 fixes speed restoration when switching back to a model with API key authentication. The menu and requests recognized API keys, but the native history resolver discarded the saved tier. The [speed rules](src/desktop_41015.rs) now share the authentication check and retain model and configuration constraints. Tests with mocked state exercised all five native history modules across Astra and Sol, denied policy, identity changes and session changes. Without a user ID the app retains in-session history. Without an authentication method it skips model history. The [installer](src/installer.rs) recognizes the v0.4.11 receipt for direct upgrades.
 - v0.4.11 supports `26.1212.21740 / 41015` with bundled Codex `0.178.0-alpha.5`. New module exports and derived section state broke the earlier matches. The patch updates 31 scripts covering six speed menus, four request paths, two settings indexes and tier resolution in both processes. Native per-model history remains in place. Without an account ID, rely on saved configuration across restarts.
 - Isolated checks covered Fast settings, section persistence, blank and existing chat windows, Activity, Mini, Toys, accessibility, Appshots, shortcuts and loopback navigation in the embedded browser. Mock endpoints observed Astra `priority` and Sol `ultrafast` from the bundled client. Provider speed and the Chrome extension connection remain unverified. Installation, repeat installation, restore and reinstall passed. The settings UI retained Mini on demand, confetti and the audio visualizer after restart. The selected launcher reopened the installed app. Checks covered the receipt, original backup and bidirectional proxy traffic.
 - v0.4.10 supports `40556` with bundled Codex `0.177.4`. Ten of the 35 targeted scripts changed. Updated sidebar visibility, native menu resources and policy references for shortcuts and Mini. The existing speed rules still match. Isolated tests covered section persistence, both window actions, Activity, Mini, Toys switches, accessibility controls, Appshots and shortcut settings, browser navigation and Astra Fast (`priority`). The bundled client sent Sol `ultrafast` to a local mock. These checks do not measure upstream speed. Chrome bridge access was unavailable. Restore and reinstall passed. The installed app reopened through the selected launcher. Its patch fingerprint matched the isolated copy, the browser helper retained its original signature, and the proxy carried traffic in both directions.

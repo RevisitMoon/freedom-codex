@@ -32,48 +32,73 @@ pub(crate) fn apply(
 }
 
 // 按主机解析当前认证状态。配置要求、模型档位与每模型速度历史仍由原生逻辑决定。
+// ipV4 导出的认证判断同时供菜单和 laKk 的历史恢复使用。
+// 无身份的配置继续使用原生空历史，避免不同供应商共享模型设置。
+const HISTORY_ACCESS: (&str, &str) = (
+    r#"return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e}"#,
+    r#"return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e||"apikey"===e}"#,
+);
+
 const SPEED: Resources = &[
     (
         "webview/assets/async/4635.ff18bc4fdd.js",
-        &[(
-            r#"let E=l,M=v?.authMethod??null;"#,
-            r#"let E=l||v?.authMethod==="apikey"||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),M=v?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let E=l,M=v?.authMethod??null;"#,
+                r#"let E=l||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),M=v?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/64255.fa20f50039.js",
-        &[(
-            r#"let b=t,y=v?.authMethod??null;"#,
-            r#"let b=t||v?.authMethod==="apikey"||(g==="local"&&v?.authMethod==null&&v?.requiresAuth===false),y=v?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let b=t,y=v?.authMethod??null;"#,
+                r#"let b=t||(g==="local"&&v?.authMethod==null&&v?.requiresAuth===false),y=v?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/248810.60471c7895.js",
-        &[(
-            r#"let _=t,b=v?.authMethod??null;"#,
-            r#"let _=t||v?.authMethod==="apikey"||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),b=v?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let _=t,b=v?.authMethod??null;"#,
+                r#"let _=t||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),b=v?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/355487.49568e6c2d.js",
-        &[(
-            r#"let w=l,_=h?.authMethod??null;"#,
-            r#"let w=l||h?.authMethod==="apikey"||(v==="local"&&h?.authMethod==null&&h?.requiresAuth===false),_=h?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let w=l,_=h?.authMethod??null;"#,
+                r#"let w=l||(v==="local"&&h?.authMethod==null&&h?.requiresAuth===false),_=h?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/839916.12a57022aa.js",
-        &[(
-            r#"let _=t,v=y?.authMethod??null;"#,
-            r#"let _=t||y?.authMethod==="apikey"||(p==="local"&&y?.authMethod==null&&y?.requiresAuth===false),v=y?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let _=t,v=y?.authMethod??null;"#,
+                r#"let _=t||(p==="local"&&y?.authMethod==null&&y?.requiresAuth===false),v=y?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/847549.73a9e8b43b.js",
-        &[(
-            r#"let E=l,b=v?.authMethod??null;"#,
-            r#"let E=l||v?.authMethod==="apikey"||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),b=v?.authMethod??null;"#,
-        )],
+        &[
+            HISTORY_ACCESS,
+            (
+                r#"let E=l,b=v?.authMethod??null;"#,
+                r#"let E=l||(h==="local"&&v?.authMethod==null&&v?.requiresAuth===false),b=v?.authMethod??null;"#,
+            ),
+        ],
     ),
     (
         "webview/assets/async/121293.fa058cd048.js",
@@ -671,14 +696,19 @@ mod tests {
         let paths: HashSet<_> = SPEED.iter().map(|(path, _)| path).collect();
         assert_eq!(paths.len(), 12);
         assert_eq!(
-            SPEED.iter().filter(|(_, edits)| edits.len() == 2).count(),
-            2
+            SPEED
+                .iter()
+                .filter(|(_, edits)| edits.contains(&HISTORY_ACCESS))
+                .count(),
+            6
         );
         for (path, edits) in SPEED {
             assert!(
-                edits
-                    .iter()
-                    .any(|(_, after)| after.contains("apikey") && after.contains("local")),
+                edits.iter().any(|(_, after)| after.contains("apikey")),
+                "{path}"
+            );
+            assert!(
+                edits.iter().any(|(_, after)| after.contains("local")),
                 "{path}"
             );
         }

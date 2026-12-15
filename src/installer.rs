@@ -23,6 +23,8 @@ use crate::macos::verify_bundle;
 
 const NATIVE_TOOLS: &str = "Contents/Resources/cua_node";
 const RECEIPT_NAME: &str = "receipt.json";
+const BEFORE_MODEL_HISTORY_41015: &str =
+    "08a82730091b50b3347924bd627e8e35ef750e88a2903a0adcb58c29c56b8972";
 const FAST_ONLY_33981: &str = "26aac12fb212a02f16daa2c27685129afaa0ed920b691539863aa02884bdfc70";
 const BEFORE_DESKTOP_ACTIONS_38623: &str =
     "742f4e7cb6465a9d9f46aff296b48a2ad2b843fdf3d04221ac38e484a92c3643";
@@ -61,7 +63,7 @@ impl Backup {
             "38863" => key.push_str("-v0.4.8"),
             "39845" => key.push_str("-v0.4.9"),
             "40556" => key.push_str("-v0.4.10"),
-            "41015" => key.push_str("-v0.4.11"),
+            "41015" => key.push_str("-v0.4.12"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -82,6 +84,7 @@ impl Backup {
         let suffix = match (self.build.number, active) {
             ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623) => "",
             ("38623", DESKTOP_ACTIONS_38623) => "-desktop-actions",
+            ("41015", BEFORE_MODEL_HISTORY_41015) => "-v0.4.11",
             ("38623", WINDOWS_ACTIVITY_MINI_38623) => "-v0.4.6",
             _ => return Ok(None),
         };
@@ -696,6 +699,12 @@ mod tests {
     #[test]
     fn upgrades_resolve_previous_receipts_separately() -> Result<()> {
         for (version, number, suffix, previous_sha) in [
+            (
+                "26.1212.21740",
+                "41015",
+                "-v0.4.11",
+                BEFORE_MODEL_HISTORY_41015,
+            ),
             ("26.1201.41126", "33981", "", FAST_ONLY_33981),
             ("26.1209.21633", "38623", "", BEFORE_DESKTOP_ACTIONS_38623),
             (
@@ -744,7 +753,7 @@ mod tests {
             ("26.1209.22210", "38863", "v0.4.8"),
             ("26.1209.32027", "39845", "v0.4.9"),
             ("26.1209.41427", "40556", "v0.4.10"),
-            ("26.1212.21740", "41015", "v0.4.11"),
+            ("26.1212.21740", "41015", "v0.4.12"),
         ] {
             let backup = test_backup(&app, version, number)?;
             assert_eq!(

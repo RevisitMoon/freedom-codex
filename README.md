@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md)
 
-Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。v0.4.11 将全部 18 项已恢复功能适配到 macOS 构建 `41015`。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
+Freedom Codex 为本机的 Codex 官方桌面版生成补丁。使用自定义 API 供应商时，可以在原生界面选择速度档位。受支持的 macOS 构建还可以在未登录 ChatGPT 的情况下，用侧边栏分区整理本地项目。v0.4.12 将全部 18 项已恢复功能适配到 macOS 构建 `41015`。Windows x64 和 Apple Silicon macOS 的工具与 SHA-256 校验文件可从 [GitHub Releases](https://github.com/RevisitMoon/freedom-codex/releases) 下载。
 
 ## 支持的版本
 
@@ -81,11 +81,11 @@ macOS 构建 `41015` 共恢复 **18 项**。每种原生操作计一项，同一
 
 ## macOS
 
-下载 `freedom-codex-v0.4.11-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
+下载 `freedom-codex-v0.4.12-macos-arm64.tar.gz` 和对应的 `.sha256` 文件，放在同一目录中。
 
 ```bash
-shasum -a 256 -c freedom-codex-v0.4.11-macos-arm64.tar.gz.sha256 &&
-  tar -xzf freedom-codex-v0.4.11-macos-arm64.tar.gz
+shasum -a 256 -c freedom-codex-v0.4.12-macos-arm64.tar.gz.sha256 &&
+  tar -xzf freedom-codex-v0.4.12-macos-arm64.tar.gz
 ./freedom-codex status
 /bin/zsh ./install-macos.zsh ./freedom-codex
 ```
@@ -106,10 +106,10 @@ shasum -a 256 -c freedom-codex-v0.4.11-macos-arm64.tar.gz.sha256 &&
 
 ## Windows
 
-需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.11-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
+需要从微软商店或官方 MSIX 安装的 Codex。下载 `freedom-codex-v0.4.12-windows-x64.zip` 和对应的 `.sha256` 文件，在下载目录运行以下 PowerShell 命令。
 
 ```powershell
-$archive = 'freedom-codex-v0.4.11-windows-x64.zip'
+$archive = 'freedom-codex-v0.4.12-windows-x64.zip'
 $expected = (Get-Content "$archive.sha256" -Raw).Trim().Split(' ')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 校验失败'
@@ -161,6 +161,7 @@ Codex 原版从登录账号读取自定义分区，并用同一个账号判断�
 
 工具对照官方文件指纹定位支持的构建，更新速度菜单和档位读取相关的 JavaScript，并重新计算 ASAR 完整性摘要。macOS 同步 App 元数据并进行本地 ad-hoc 签名，Windows 同步独立副本的 `ChatGPT.exe` 中的归档摘要。
 
+- v0.4.12 修复 API Key 模式下切回模型时的速度恢复。此前菜单和请求已识别 API Key，原生历史模块仍会丢弃该档位。[速度规则](src/desktop_41015.rs) 让菜单与历史共用认证判断，继续校验模型支持和配置策略。用 5 份原生历史模块配合模拟状态验证 Astra 与 Sol 切换、策略拒绝、身份和会话隔离。没有用户标识时沿用原生会话内记忆，认证方法为空时不写模型历史。[安装器](src/installer.rs) 识别旧收据，支持从 v0.4.11 直接升级。
 - v0.4.11 适配 `26.1212.21740 / 41015`，内置 Codex `0.178.0-alpha.5`。模块导出与分区状态读取方式变化，旧规则无法匹配。更新 31 个脚本，覆盖 6 处速度菜单、4 处请求、2 处设置索引和主进程、渲染器的档位读取。沿用原生按模型速度历史。没有账号标识时，跨重启仅以实际保存的配置为准。
 - 隔离实测覆盖 Fast 设置、分区跨重启、空白窗口、侧栏和命令面板打开聊天、活动视图、Mini、Toys、无障碍、Appshots、快捷键及内置浏览器本机导航。模拟端点收到 Astra `priority` 和内置客户端发出的 Sol `ultrafast`。未测量供应商实际加速，也未验证 Chrome 扩展连接。安装、重复安装、还原及重装通过。在设置页读回重启后保留的 Mini 按需显示、彩纸礼炮及音频可视化选项。正式应用由指定代理启动器重开，验证了收据、原版备份和代理双向流量。
 - v0.4.10 适配 `40556`，内置 Codex `0.177.4`。35 个目标脚本中有 10 个发生变化。更新分区可见性、原生菜单资源及快捷键和 Mini 的权限引用，沿用速度规则。隔离验证覆盖分区重启保留、两类窗口、活动视图、Mini、Toys 开关、五项无障碍入口、Appshots 和快捷键设置、内置浏览器导航及 Astra Fast（`priority`）。内置客户端向本地模拟接口发送了 Sol `ultrafast`。未测量上游速度。Chrome 桥接服务不可用。回退和重装通过。正式应用通过指定启动器重开，补丁收据与隔离副本指纹一致，浏览器助手保留原厂签名，观察到代理双向流量。
