@@ -25,7 +25,9 @@ pub(crate) fn apply(
         for (path, edits) in resources {
             match build {
                 "41015" => renderer.add_javascript_edits(path, edits, renderer_edits)?,
-                "41890" => crate::desktop_41890::apply(renderer, path, edits, renderer_edits)?,
+                "41890" | "42668" => {
+                    crate::desktop_41890::apply(build, renderer, path, edits, renderer_edits)?
+                }
                 _ => anyhow::bail!("没有匹配的桌面资源布局 {build}"),
             }
         }
@@ -720,7 +722,13 @@ mod tests {
     }
 
     #[test]
-    fn build_41890_merges_click_handlers_without_losing_edits() {
+    fn merged_click_handlers_keep_all_edits() {
+        for build in ["41890", "42668"] {
+            check_merged_layout(build);
+        }
+    }
+
+    fn check_merged_layout(build: &str) {
         use crate::desktop_41890::{adapt, resource};
         let mut files = HashSet::new();
         let mut changed = HashSet::new();
@@ -737,7 +745,7 @@ mod tests {
             ACTIVITY,
         ] {
             for &(source, edits) in resources {
-                let path = resource(source);
+                let path = resource(build, source);
                 files.insert(path);
                 if path != source {
                     changed.insert(source);
@@ -751,6 +759,18 @@ mod tests {
             }
         }
         assert_eq!((files.len(), changed.len(), variants), (27, 14, 9));
+        let (state, view) = match build {
+            "41890" => (
+                "webview/assets/async/785732.dc176e03e0.js",
+                "webview/assets/async/832345.5104d7f7a2.js",
+            ),
+            "42668" => (
+                "webview/assets/async/785732.399b7ee960.js",
+                "webview/assets/async/832345.d5b6982085.js",
+            ),
+            _ => unreachable!(),
+        };
+        assert!(files.contains(state) && files.contains(view));
     }
 
     #[test]

@@ -5,17 +5,25 @@ use anyhow::Result;
 type Edit = (&'static str, &'static str);
 
 pub(crate) fn apply(
+    build: &str,
     archive: &Archive,
     path: &str,
     edits: &[Edit],
     replacements: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
     let edits: Vec<_> = edits.iter().copied().map(adapt).collect();
-    archive.add_javascript_edits(resource(path), &edits, replacements)
+    archive.add_javascript_edits(resource(build, path), &edits, replacements)
 }
 
-pub(crate) fn resource(path: &str) -> &str {
+pub(crate) fn resource<'a>(build: &str, path: &'a str) -> &'a str {
+    // 42668 仅这两份脚本的文件名变化，沿用 41890 的编辑顺序和匹配串。
     match path {
+        "webview/assets/async/785732.4ce485c45f.js" if build == "42668" => {
+            "webview/assets/async/785732.399b7ee960.js"
+        }
+        "webview/assets/async/276681.9a38b12394.js" if build == "42668" => {
+            "webview/assets/async/832345.d5b6982085.js"
+        }
         "webview/assets/async/64255.fa20f50039.js" => "webview/assets/async/726518.6112c00bcf.js",
         "webview/assets/async/355487.49568e6c2d.js" => "webview/assets/async/55359.86e5e26bd4.js",
         "webview/assets/async/526419.e8b9b408ba.js" => "webview/assets/async/526419.3c9e38d7a1.js",
