@@ -12,6 +12,9 @@ pub(crate) fn apply(
     main: &Archive,
     main_edits: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
+    if build == "46709" {
+        return crate::desktop_46709::apply(renderer, renderer_edits, main, main_edits);
+    }
     for resources in [
         SPEED,
         LOCAL_ACCESS,
@@ -35,13 +38,23 @@ pub(crate) fn apply(
     for (path, edits) in NATIVE_MENU {
         main.add_javascript_edits(path, edits, main_edits)?;
     }
+    if build == "42668" {
+        main.add_javascript_edits(
+            ".vite/build/early-bootstrap-916-9df7c52764eb9540.js",
+            &[
+                ("class eO5{options;spot;", concat!(include_str!("skydive.js"), "\nclass eO5{options;spot;")),
+                ("te=e7?.submenu;if(te){let e=0;", r#"te=e7?.submenu;if(te){let e=0;if(!freedomSkydive().host)te.insert(e++,new tk.MenuItem({label:"Skydive…",click:freedomSkydive().launch}));"#),
+            ],
+            main_edits,
+        )?;
+    }
     Ok(())
 }
 
 // 按主机解析当前认证状态。配置要求、模型档位与每模型速度历史仍由原生逻辑决定。
 // ipV4 导出的认证判断同时供菜单和 laKk 的历史恢复使用。
 // 无身份的配置继续使用原生空历史，避免不同供应商共享模型设置。
-const HISTORY_ACCESS: (&str, &str) = (
+pub(crate) const HISTORY_ACCESS: (&str, &str) = (
     r#"return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e}"#,
     r#"return"chatgpt"===e||"personalAccessToken"===e||"amazonBedrock"===e||"apikey"===e}"#,
 );

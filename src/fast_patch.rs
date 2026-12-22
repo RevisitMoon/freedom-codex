@@ -78,6 +78,8 @@ pub(crate) enum RendererLayout {
     Build38863,
     #[cfg(unix)]
     Build41015,
+    #[cfg(unix)]
+    Build46709,
 }
 
 impl RendererLayout {
@@ -85,7 +87,11 @@ impl RendererLayout {
         #[cfg(unix)]
         if matches!(
             self,
-            Self::Build36969 | Self::Build38623 | Self::Build38863 | Self::Build41015
+            Self::Build36969
+                | Self::Build38623
+                | Self::Build38863
+                | Self::Build41015
+                | Self::Build46709
         ) {
             return true;
         }
@@ -294,6 +300,8 @@ pub(crate) fn renderer_replacements(
             &SETTINGS_CHUNKS_38623,
         ),
         #[cfg(unix)]
+        RendererLayout::Build46709 => (&[], &[], 749749, &[]),
+        #[cfg(unix)]
         RendererLayout::Build41015 => (&[], &[], 785732, &[]),
         #[cfg(unix)]
         RendererLayout::Build38863 => (
@@ -367,6 +375,8 @@ pub(crate) fn host_replacement(
         RendererLayout::Build38623 => MAIN_HOST_38623,
         #[cfg(unix)]
         RendererLayout::Build38863 => MAIN_HOST_38863,
+        #[cfg(unix)]
+        RendererLayout::Build46709 => ".vite/build/app-server-host.js",
         #[cfg(unix)]
         RendererLayout::Build41015 => ".vite/build/app-server-host-525-4e1bd219c5848b40.js",
         _ => MAIN_HOST,

@@ -23,6 +23,10 @@ use crate::macos::verify_bundle;
 
 const NATIVE_TOOLS: &str = "Contents/Resources/cua_node";
 const RECEIPT_NAME: &str = "receipt.json";
+const EXPERIMENTAL_SKYDIVE_42668: &str =
+    "8a63cfd6f46e2786c0c672d752b36e023eb281f6980add9792e03c242804f512";
+const BEFORE_SKYDIVE_42668: &str =
+    "87d51567d2da175864392cf3051a18f801fefdc7c068420344a489d4059b78e5";
 const BEFORE_MODEL_HISTORY_41015: &str =
     "08a82730091b50b3347924bd627e8e35ef750e88a2903a0adcb58c29c56b8972";
 const FAST_ONLY_33981: &str = "26aac12fb212a02f16daa2c27685129afaa0ed920b691539863aa02884bdfc70";
@@ -65,7 +69,8 @@ impl Backup {
             "40556" => key.push_str("-v0.4.10"),
             "41015" => key.push_str("-v0.4.12"),
             "41890" => key.push_str("-v0.4.13"),
-            "42668" => key.push_str("-v0.4.14"),
+            "42668" => key.push_str("-v0.4.16"),
+            "46709" => key.push_str("-v0.4.17"),
             _ => {}
         }
         Ok(Self::new(build, storage, &key))
@@ -86,6 +91,8 @@ impl Backup {
         let suffix = match (self.build.number, active) {
             ("33981", FAST_ONLY_33981) | ("38623", BEFORE_DESKTOP_ACTIONS_38623) => "",
             ("38623", DESKTOP_ACTIONS_38623) => "-desktop-actions",
+            ("42668", EXPERIMENTAL_SKYDIVE_42668) => "-v0.4.15",
+            ("42668", BEFORE_SKYDIVE_42668) => "-v0.4.14",
             ("41015", BEFORE_MODEL_HISTORY_41015) => "-v0.4.11",
             ("38623", WINDOWS_ACTIVITY_MINI_38623) => "-v0.4.6",
             _ => return Ok(None),
@@ -707,6 +714,13 @@ mod tests {
                 "-v0.4.11",
                 BEFORE_MODEL_HISTORY_41015,
             ),
+            (
+                "26.1212.41730",
+                "42668",
+                "-v0.4.15",
+                EXPERIMENTAL_SKYDIVE_42668,
+            ),
+            ("26.1212.41730", "42668", "-v0.4.14", BEFORE_SKYDIVE_42668),
             ("26.1201.41126", "33981", "", FAST_ONLY_33981),
             ("26.1209.21633", "38623", "", BEFORE_DESKTOP_ACTIONS_38623),
             (
@@ -757,7 +771,8 @@ mod tests {
             ("26.1209.41427", "40556", "v0.4.10"),
             ("26.1212.21740", "41015", "v0.4.12"),
             ("26.1212.32238", "41890", "v0.4.13"),
-            ("26.1212.41730", "42668", "v0.4.14"),
+            ("26.1212.41730", "42668", "v0.4.16"),
+            ("26.1215.61830", "46709", "v0.4.17"),
         ] {
             let backup = test_backup(&app, version, number)?;
             assert_eq!(

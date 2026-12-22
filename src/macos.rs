@@ -239,7 +239,7 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
     }
     if matches!(
         plist.get("CFBundleVersion").and_then(Value::as_string),
-        Some("41015" | "41890" | "42668")
+        Some("41015" | "41890" | "42668" | "46709")
     ) {
         let resources = app.join("Contents/Resources");
         ensure!(
@@ -267,7 +267,9 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
 fn preserves_aperitif(plist: &Dictionary) -> bool {
     matches!(
         plist.get("CFBundleVersion").and_then(Value::as_string),
-        Some("36969" | "38623" | "38863" | "39845" | "40556" | "41015" | "41890" | "42668")
+        Some(
+            "36969" | "38623" | "38863" | "39845" | "40556" | "41015" | "41890" | "42668" | "46709"
+        )
     )
 }
 
