@@ -17,6 +17,8 @@ mod desktop_41890;
 #[cfg(unix)]
 mod desktop_46709;
 #[cfg(unix)]
+mod desktop_48034;
+#[cfg(unix)]
 mod desktop_accessibility;
 #[cfg(unix)]
 mod desktop_actions;

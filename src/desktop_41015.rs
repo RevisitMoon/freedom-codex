@@ -12,6 +12,9 @@ pub(crate) fn apply(
     main: &Archive,
     main_edits: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
+    if build == "48034" {
+        return crate::desktop_48034::apply(renderer, renderer_edits, main, main_edits);
+    }
     if build == "46709" {
         return crate::desktop_46709::apply(renderer, renderer_edits, main, main_edits);
     }
