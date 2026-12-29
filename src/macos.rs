@@ -239,7 +239,7 @@ pub(crate) fn verify_bundle(app: &Path, original: bool) -> Result<()> {
     }
     if matches!(
         plist.get("CFBundleVersion").and_then(Value::as_string),
-        Some("41015" | "41890" | "42668" | "46709" | "48034")
+        Some("41015" | "41890" | "42668" | "46709" | "48034" | "49173")
     ) {
         let resources = app.join("Contents/Resources");
         ensure!(
@@ -278,6 +278,7 @@ fn preserves_aperitif(plist: &Dictionary) -> bool {
                 | "42668"
                 | "46709"
                 | "48034"
+                | "49173"
         )
     )
 }

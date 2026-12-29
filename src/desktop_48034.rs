@@ -4,12 +4,26 @@ use crate::asar::Archive;
 use anyhow::Result;
 
 pub(crate) fn apply(
+    build: &str,
     renderer: &Archive,
     renderer_edits: &mut Vec<(String, Vec<u8>)>,
     main: &Archive,
     main_edits: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    renderer.add_javascript_edits("webview/assets/async/509236.9d5822ab29.js", &[
+    let (activity, bootstrap, install_key) = match build {
+        "48034" => (
+            "webview/assets/async/509236.9d5822ab29.js",
+            ".vite/build/early-bootstrap-601-123723b3f74b8be0.js",
+            "26.1218.51550-48034-v0.4.18",
+        ),
+        "49173" => (
+            "webview/assets/async/509236.6d399853fc.js",
+            ".vite/build/early-bootstrap-601-25fd1694ab86a9a9.js",
+            "26.1218.102019-49173-v0.4.19",
+        ),
+        _ => anyhow::bail!("Unsupported desktop build {build}"),
+    };
+    renderer.add_javascript_edits(activity, &[
         crate::desktop_41015::HISTORY_ACCESS,
         (r#"let _=t,v=m?.authMethod??null;"#, r#"let _=t||(f==="local"&&m?.authMethod==null&&m?.requiresAuth===false),v=m?.authMethod??null;"#),
         (r#"if("chatgpt"!==n&&"personalAccessToken"!==n&&"amazonBedrock"!==n)return null;"#, r#"if("chatgpt"!==n&&"personalAccessToken"!==n&&"amazonBedrock"!==n&&"apikey"!==n&&!(n==null&&t==="local"))return null;"#),
@@ -160,7 +174,7 @@ const privateConversation=windowSignals.i(v.u,(id,{get})=>id!=null&&localWindow.
         ],
         main_edits,
     )?;
-    main.add_javascript_edits(".vite/build/early-bootstrap-601-123723b3f74b8be0.js", &[
+    main.add_javascript_edits(bootstrap, &[
         (r#"createFreshWindow:d,setDesktopFeatureAvailability:h,setAvatarOverlayFeedbackDiagnosticsEnabled:p"#, r#"createFreshWindow:d,setDesktopFeatureAvailability:h,setLocalCodexNewWindow,setAvatarOverlayFeedbackDiagnosticsEnabled:p"#),
         (r#"accountGeneration:eq.windowManager.accountWindows.generation},t),setAvatarOverlayFeedbackDiagnosticsEnabled:e=>"#, r#"accountGeneration:eq.windowManager.accountWindows.generation},t),setLocalCodexNewWindow:enabled=>ta.setDesktopFeatureAvailability({localCodexNewWindow:enabled}),setAvatarOverlayFeedbackDiagnosticsEnabled:e=>"#),
         (r#"setFeatures:e=>{h({ambientSuggestions:e.ambientSuggestions,"#, r#"setFeatures:e=>{if(typeof e.localCodexNewWindow==="boolean"&&Object.keys(e).length===1){setLocalCodexNewWindow(e.localCodexNewWindow);return}h({ambientSuggestions:e.ambientSuggestions,"#),
@@ -168,12 +182,12 @@ const privateConversation=windowSignals.i(v.u,(id,{get})=>id!=null&&localWindow.
     ], main_edits)?;
     // 使用此构建的 Electron、文件系统、路径和 execFile 绑定。
     let launcher = include_str!("skydive.js")
-        .replace("26.1212.41730-42668-v0.4.16", "26.1218.51550-48034-v0.4.18")
+        .replace("26.1212.41730-42668-v0.4.16", install_key)
         .replace("tk.", "tA.")
         .replace("fs = rS, path = tv()", "fs = nG, path = tx()")
         .replace("eO4(", "ePG(");
     main.add_javascript_edits(
-        ".vite/build/early-bootstrap-601-123723b3f74b8be0.js",
+        bootstrap,
         &[
             ("class ePJ{options;spot;", &format!("{launcher}\nclass ePJ{{options;spot;")),
             ("te=e7?.submenu;if(te){let e=0;", r#"te=e7?.submenu;if(te){let e=0;if(!freedomSkydive().host)te.insert(e++,new tA.MenuItem({label:"Skydive…",click:freedomSkydive().launch}));"#),
