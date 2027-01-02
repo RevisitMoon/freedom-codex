@@ -38,7 +38,7 @@ pub(crate) struct SupportedBuild {
     renderer: RendererLayout,
 }
 
-const SUPPORTED_BUILDS: [SupportedBuild; 14] = [
+const SUPPORTED_BUILDS: [SupportedBuild; 15] = [
     SupportedBuild {
         version: "26.1120.50957",
         number: "30866",
@@ -136,6 +136,13 @@ const SUPPORTED_BUILDS: [SupportedBuild; 14] = [
         app_sha256: "ae9f7458936080367bfb1f6f1f371cf8651557f06545f0c1fd0e5c03086eb5f9",
         webview_sha256: Some("a86afd07a59a80f4f4f2c980f919725d1f862be4206926edbe06f2d278ecbaa1"),
         renderer: RendererLayout::Build49173,
+    },
+    SupportedBuild {
+        version: "26.1218.151242",
+        number: "49946",
+        app_sha256: "f269f23cb75e3468e53f619578c471394494be22df21313d11aacb0a66ec9770",
+        webview_sha256: Some("47ca92a55e959974bda927bb02f1229f0216e62399091733ec29ef09a50f92a2"),
+        renderer: RendererLayout::Build49946,
     },
 ];
 
@@ -280,6 +287,7 @@ impl PreparedPatch {
                 | RendererLayout::Build46709
                 | RendererLayout::Build48034
                 | RendererLayout::Build49173
+                | RendererLayout::Build49946
         ) {
             crate::desktop_41015::apply(
                 build.number,

@@ -12,7 +12,7 @@ pub(crate) fn apply(
     main: &Archive,
     main_edits: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    if matches!(build, "48034" | "49173") {
+    if matches!(build, "48034" | "49173" | "49946") {
         return crate::desktop_48034::apply(build, renderer, renderer_edits, main, main_edits);
     }
     if build == "46709" {

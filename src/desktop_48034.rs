@@ -21,6 +21,11 @@ pub(crate) fn apply(
             ".vite/build/early-bootstrap-601-25fd1694ab86a9a9.js",
             "26.1218.102019-49173-v0.4.19",
         ),
+        "49946" => (
+            "webview/assets/async/509236.6e82c07a65.js",
+            ".vite/build/early-bootstrap-601-393cae427ba07c6b.js",
+            "26.1218.151242-49946-v0.4.20",
+        ),
         _ => anyhow::bail!("Unsupported desktop build {build}"),
     };
     renderer.add_javascript_edits(activity, &[
@@ -181,15 +186,20 @@ const privateConversation=windowSignals.i(v.u,(id,{get})=>id!=null&&localWindow.
         (r#"c.multiWindow&&te.insert(e++,new tA.MenuItem(K))"#, r#"(c.multiWindow||s&&c.localCodexNewWindow)&&te.insert(e++,new tA.MenuItem(K))"#),
     ], main_edits)?;
     // 使用此构建的 Electron、文件系统、路径和 execFile 绑定。
+    let (native_app, exec_file) = if build == "49946" {
+        ("class ePz{options;spot;", "ePH(")
+    } else {
+        ("class ePJ{options;spot;", "ePG(")
+    };
     let launcher = include_str!("skydive.js")
         .replace("26.1212.41730-42668-v0.4.16", install_key)
         .replace("tk.", "tA.")
         .replace("fs = rS, path = tv()", "fs = nG, path = tx()")
-        .replace("eO4(", "ePG(");
+        .replace("eO4(", exec_file);
     main.add_javascript_edits(
         bootstrap,
         &[
-            ("class ePJ{options;spot;", &format!("{launcher}\nclass ePJ{{options;spot;")),
+            (native_app, &format!("{launcher}\n{native_app}")),
             ("te=e7?.submenu;if(te){let e=0;", r#"te=e7?.submenu;if(te){let e=0;if(!freedomSkydive().host)te.insert(e++,new tA.MenuItem({label:"Skydive…",click:freedomSkydive().launch}));"#),
         ],
         main_edits,
